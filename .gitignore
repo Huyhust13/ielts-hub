@@ -1,0 +1,7 @@
+data/
+.venv/
+tools/cam_importer/.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

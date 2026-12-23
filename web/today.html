@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IELTS Hub</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="IELTS Hub">
+<meta name="theme-color" content="#1F6FD1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .today-top { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 16px; }
+  .today-top > .card { margin-bottom: 0; }
+  @media (min-width: 960px) {
+    .today-top { grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.55fr); align-items: stretch; }
+  }
+  .streak-card { display: flex; align-items: center; gap: 22px; }
+  .streak-big { font-size: 2.8rem; font-weight: 700; color: var(--accent); line-height: 1; min-width: 2.2ch; text-align: right; }
+  .streak-copy .label { font-weight: 600; }
+  .streak-copy .sub { font-size: 0.84rem; color: var(--muted); margin-top: 3px; }
+  .streak-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .streak-meta span { font-size: 0.74rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+  .streak-card[data-status="repair"] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+  .streak-card[data-status="repair"] .sub { color: var(--danger); }
+  .milestone { display: flex; align-items: center; gap: 14px; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .milestone[hidden] { display: none; }
+  .milestone-ic { font-size: 2rem; }
+  .milestone > div { flex: 1; }
+
+  .activities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 720px) { .activities { grid-template-columns: 1fr; } }
+  .act { margin-bottom: 0; display: flex; flex-direction: column; gap: 10px; position: relative; }
+  .act[data-done="1"] { border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
+  .act-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .act-name { font-weight: 600; font-size: 1rem; }
+  .act-step { font-size: 0.72rem; color: var(--muted); }
+  .check {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid var(--line); display: grid; place-items: center; flex-shrink: 0;
+    color: transparent; font-size: 0.9rem; font-weight: 700;
+  }
+  .act[data-done="1"] .check { background: var(--success); border-color: var(--success); color: #fff; }
+  .act-stat { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+  .act-stat small { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .act-detail { font-size: 0.82rem; color: var(--muted); min-height: 2.6em; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .act-detail .quote { color: var(--text); }
+  .act-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+  .act-streak { font-size: 0.78rem; color: var(--muted); }
+
+  .grid14 { display: grid; grid-template-columns: 76px repeat(14, minmax(0, 1fr)); gap: 5px 4px; align-items: center; justify-items: center; }
+  .grid14 .rlabel { font-size: 0.76rem; color: var(--muted); justify-self: start; }
+  .grid14 .dot { width: 100%; max-width: 26px; aspect-ratio: 1; border-radius: 5px; background: var(--wave-track); }
+  @media (max-width: 520px) { .grid14 { grid-template-columns: 70px repeat(14, minmax(0, 1fr)); gap: 4px 3px; } .grid14 .rlabel { font-size: 0.7rem; } .grid14 .dot { border-radius: 3px; } }
+  .grid14 .dot[data-on="1"] { background: var(--success); }
+  .grid14 .dot[data-today="1"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .grid14 .dot[data-level] { display: grid; place-items: center; font-size: 0.72rem; line-height: 1; }
+  .grid14 .dot[data-level="perfect"] { background: color-mix(in srgb, #F5B301 32%, var(--surface)); box-shadow: inset 0 0 0 1.5px #F5B301; }
+  .grid14 .dot[data-level="streak"] { background: color-mix(in srgb, #F2711C 14%, var(--wave-track)); }
+  @media (max-width: 520px) { .grid14 .dot[data-level] { font-size: 0.58rem; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 0.74rem; color: var(--muted); }
+  .grid14 .clabel { font-size: 0.62rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: visible; width: 0; display: flex; justify-content: center; }
+  .note-line { font-size: 0.78rem; color: var(--muted); margin-top: 12px; }
+  .guide-link { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text) !important; }
+  .guide-link:hover { border-color: var(--accent); }
+  .guide-ic { font-size: 1.5rem; }
+  .guide-link > span:nth-child(2) { flex: 1; font-size: 0.92rem; line-height: 1.45; }
+  .guide-arrow { color: var(--accent); font-size: 1.2rem; }
+</style>
+</head>
+<body class="hub">
+<nav id="appNav"></nav>
+<div class="wrap">
+
+  <header class="page-head">
+    <div>
+      <h1 id="greeting">Today</h1>
+      <p id="todayDate"></p>
+      <div class="streak-meta" style="margin-top:6px">
+        <span><b>Aim 6.5</b></span>
+        <span>R 7.0 (hold)</span>
+        <span>L 6.0 → 6.5+</span>
+        <span>W 6.0 (hold)</span>
+        <span>S 5.5 → 6.0+</span>
+      </div>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+  </header>
+
+  <section class="card milestone" id="milestone" hidden>
+    <span class="milestone-ic" aria-hidden="true">🎉</span>
+    <div><b id="milestoneTitle"></b><br><span class="muted small" id="milestoneSub"></span></div>
+    <button class="btn small" id="milestoneClose" type="button">Nice!</button>
+  </section>
+
+  <div class="today-top">
+    <section class="card streak-card" id="streakCard">
+      <div class="streak-big mono" id="fullStreak">0</div>
+      <div class="streak-copy">
+        <div class="label" id="fullStreakLabel">day streak</div>
+        <div class="sub" id="fullStreakSub">Do any habit today to start one.</div>
+        <div class="streak-meta" id="streakMeta"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Last 14 days</h2>
+      <div class="grid14" id="grid14"></div>
+      <div class="legend" aria-label="Streak row legend">
+        <span>⭐ Perfect day</span>
+        <span>🔥 Streak day (1+ habit)</span>
+        <span>❄️ Freeze used</span>
+        <span>🩹 Earned back</span>
+      </div>
+      <div class="note-line" id="gridNote"></div>
+    </section>
+  </div>
+
+  <section class="activities">
+    <article class="card act" id="actVocab">
+      <div class="act-head">
+        <div><div class="act-step">1 · Vocab</div><div class="act-name">Anki reviews</div></div>
+        <div class="check" aria-hidden="true">✓</div>
+      </div>
+      <div class="act-stat mono" id="vocabStat">–</div>
+      <div class="act-detail" id="vocabDetail">Loading…</div>
+      <div class="act-foot">
+        <span class="act-streak" id="vocabStreak"></span>
+        <a class="btn primary small" href="/vocab#study" id="vocabBtn">Study</a>
+      </div>
+    </article>
+
+    <article class="card act" id="actPractice">
+      <div class="act-head">
+        <div><div class="act-step">2 · Practice</div><div class="act-name">Writing &amp; sentences</div></div>
+        <div class="check" aria-hidden="true">✓</div>
+      </div>
+      <div class="act-stat mono" id="practiceStat">–</div>
+      <div class="act-detail" id="practiceDetail">Write sentences or essay paragraphs, then tick it off.</div>
+      <div class="act-foot">
+        <span class="act-streak" id="practiceStreak"></span>
+        <a class="btn primary small" id="practiceBtn" href="/practice">Practise</a>
+      </div>
+    </article>
+
+    <article class="card act" id="actShadow">
+      <div class="act-head">
+        <div><div class="act-step">3 · Listening</div><div class="act-name">Cam 15–19 Dictation</div></div>
+        <div class="check" aria-hidden="true">✓</div>
+      </div>
+      <div class="act-stat mono" id="shadowStat">–</div>
+      <div class="act-detail" id="shadowDetail"></div>
+      <div class="act-foot">
+        <span class="act-streak" id="shadowStreak"></span>
+        <a class="btn primary small" href="/listening">Open studio</a>
+      </div>
+    </article>
+  </section>
+
+  <a class="card guide-link" href="/speaking" style="margin-bottom:14px">
+    <span class="guide-ic" aria-hidden="true">🎙</span>
+    <span><b>AI Speaking Coach (Phase 2)</b><br><span class="muted small">Simple &amp; Fluent Band 6.0–6.5 — basic tenses, everyday vocab, smooth delivery.</span></span>
+    <span class="guide-arrow" aria-hidden="true">→</span>
+  </a>
+
+  <a class="card guide-link" href="/guide">
+    <span class="guide-ic" aria-hidden="true">📖</span>
+    <span><b>How to use IELTS Hub</b><br><span class="muted small">Daily study routine, YouTube <span style="text-decoration:underline">Shadowing Studio</span>, and AI prompts to copy.</span></span>
+    <span class="guide-arrow" aria-hidden="true">→</span>
+  </a>
+
+</div>
+<script src="/static/editor.js"></script>
+<script src="/static/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  var data = null;
+  var due = null;
+
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+  // Vocab counts once a user connects AnkiWeb OR adds cards locally (e.g. a Starter Deck).
+  function vocabOn() { return !!(data && (data.ankiActive || data.ankiConnected)); }
+  function habits() {
+    return vocabOn() ? ["vocab", "practice", "listening"] : ["practice", "listening"];
+  }
+
+  function listeningCount(iso) {
+    if (!data) return 0;
+    if (data.listening && data.listening[iso] !== undefined) return data.listening[iso];
+    return data.shadow[iso] || 0;
+  }
+
+  function done(kind, iso) {
+    if (!data) return false;
+    if (kind === "vocab") return (data.anki[iso] || 0) > 0;
+    if (kind === "practice") return Object.prototype.hasOwnProperty.call(data.practice, iso);
+    if (kind === "listening" || kind === "shadow") return listeningCount(iso) > 0;
+    return false;
+  }
+
+  function streakText(kind) {
+    var n = data.streak.perHabit[kind] || 0;
+    return n ? "🔥 " + plural(n, "day") : "No streak yet";
+  }
+
+  function isPerfect(iso) { return data.streak.perfect.indexOf(iso) !== -1; }
+
+  // How a day counted for the streak: perfect (every habit), streak (at least one),
+  // freeze or repair (missed but kept), or none.
+  var STREAK_MARKS = { perfect: "⭐", streak: "🔥", freeze: "❄️", repair: "🩹" };
+  var STREAK_TEXT = {
+    perfect: "perfect day, every habit done",
+    streak: "streak day, at least one habit done",
+    freeze: "missed, a freeze kept the streak",
+    repair: "missed, earned back the next day",
+    none: "no streak"
+  };
+  function streakLevel(iso) {
+    if (isPerfect(iso)) return "perfect";
+    if (habits().some(function (k) { return done(k, iso); })) return "streak";
+    if (data.streak.frozen.indexOf(iso) !== -1) return "freeze";
+    if (data.streak.repaired.indexOf(iso) !== -1) return "repair";
+    return "none";
+  }
+
+  function renderStreak(left) {
+    var s = data.streak;
+    var names = { vocab: "vocab", practice: "practice", listening: "listening dictation", shadow: "listening" };
+    var todo = left.map(function (k) { return names[k]; }).join(", ");
+    document.getElementById("fullStreak").textContent = String(s.current);
+    document.getElementById("streakCard").setAttribute("data-status", s.todayStatus);
+    var sub = {
+      done: left.length ? "Today counts. Do " + todo + " too for a perfect day." : "Perfect day! See you tomorrow.",
+      repair: "You missed yesterday. Do every habit today to earn the streak back: " + todo + ".",
+      at_risk: s.freezes ? "Do any habit today. A ❄️ freeze covers today if you can't."
+                         : "Do any habit today to keep it going.",
+      none: "Do any habit today to start a streak."
+    }[s.todayStatus];
+    document.getElementById("fullStreakSub").textContent = sub;
+
+    var meta = ["❄️ " + plural(s.freezes, "freeze"),
+                "Best " + plural(s.longest, "day"),
+                s.freezes < 2 ? "Freeze in " + plural(s.nextFreezeIn, "perfect day") : "Freezes full",
+                "Next 🏆 " + s.nextMilestone];
+    var box = document.getElementById("streakMeta");
+    box.innerHTML = "";
+    meta.forEach(function (m) { var e = document.createElement("span"); e.textContent = m; box.appendChild(e); });
+
+    // Celebrate a milestone once per streak (remembered in this browser).
+    var card = document.getElementById("milestone");
+    if (s.milestone) {
+      var key = "hub-milestone-" + s.since + "-" + s.milestone;
+      var seen = false;
+      try { seen = localStorage.getItem(key) === "1"; localStorage.setItem(key, "1"); } catch (e) {}
+      if (!seen) {
+        document.getElementById("milestoneTitle").textContent = s.milestone + "-day streak!";
+        document.getElementById("milestoneSub").textContent = "Next milestone: " + s.nextMilestone + " days.";
+        card.hidden = false;
+      }
+    }
+  }
+
+  function render() {
+    var t = Hub.todayISO();
+    document.getElementById("todayDate").textContent = Hub.dateLabel(t, { weekday: "long", month: "long", day: "numeric" });
+    var h = new Date().getHours();
+    var hello = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    document.getElementById("greeting").textContent = hello;
+    Hub.me().then(function (m) {
+      document.getElementById("greeting").textContent = hello + ", " + m.displayName.split(" ")[0];
+    }).catch(function () {});
+
+    renderStreak(habits().filter(function (k) { return !done(k, t); }));
+
+    // Vocab
+    var reviews = data.anki[t] || 0;
+    var active = vocabOn();
+    document.getElementById("actVocab").setAttribute("data-done", reviews > 0 ? "1" : "0");
+    document.getElementById("vocabStat").innerHTML = reviews + "<small>reviewed today</small>";
+    var vd = document.getElementById("vocabDetail");
+    var vbtn = document.getElementById("vocabBtn");
+    vbtn.textContent = active ? "Study" : "Start";
+    vbtn.href = active ? "/vocab#study" : "/vocab";
+    if (!data.ankiAvailable) vd.textContent = "Anki isn't available: " + (data.ankiError || "not set up");
+    else if (!active) {
+      document.getElementById("vocabStat").innerHTML = "Optional<small>not started</small>";
+      vd.textContent = "Pick a Starter Deck to study immediately, or connect your own AnkiWeb account.";
+    }
+    else if (due === null) vd.textContent = "Checking what's due…";
+    else vd.textContent = due.total === 0
+      ? "Nothing due right now. " + (data.ankiConnected && due.synced ? "Synced " + due.synced + "." : (data.ankiConnected ? "" : "Local deck."))
+      : plural(due.review, "review") + ", " + due.learn + " learning, " + due.new + " new still due." + (data.ankiConnected ? "" : " (Local)");
+    document.getElementById("vocabStreak").textContent = active ? streakText("vocab") : "";
+
+    // Practice
+    var practiced = done("practice", t);
+    document.getElementById("actPractice").setAttribute("data-done", practiced ? "1" : "0");
+    document.getElementById("practiceStat").innerHTML = practiced ? "Done<small>today</small>" : "Not yet<small>today</small>";
+    // Only a short plain-text preview here; the full note lives on the Practice page.
+    var preview = practiced ? RichText.toText(data.practice[t] || "") : "";
+    var pd = document.getElementById("practiceDetail");
+    if (preview) {
+      pd.innerHTML = "";
+      var q = document.createElement("span");
+      q.className = "quote";
+      q.textContent = "“" + (preview.length > 160 ? preview.slice(0, 157).replace(/\s+\S*$/, "") + "…" : preview) + "”";
+      pd.appendChild(q);
+    } else {
+      pd.textContent = practiced ? "Logged today." : "Write or say sentences with an AI tutor, then log them.";
+    }
+    var pb = document.getElementById("practiceBtn");
+    pb.textContent = practiced ? "View notes" : "Practise";
+    pb.className = practiced ? "btn small" : "btn primary small";
+    document.getElementById("practiceStreak").textContent = streakText("practice");
+
+    // Listening (Cam 15-19 Dictation + legacy shadowing)
+    var reps = listeningCount(t);
+    document.getElementById("actShadow").setAttribute("data-done", reps > 0 ? "1" : "0");
+    document.getElementById("shadowStat").innerHTML = reps + "<small>done today</small>";
+    document.getElementById("shadowDetail").textContent = reps > 0
+      ? "Nice — listening logged today."
+      : "Pick a Cam 15–19 part: Full Dictation, Cloze, or Shadow.";
+    document.getElementById("shadowStreak").textContent = streakText("listening");
+
+    renderGrid();
+  }
+
+  function renderGrid() {
+    var grid = document.getElementById("grid14");
+    grid.innerHTML = "";
+    var rows = [["vocab", "Vocab"], ["practice", "Practice"], ["listening", "Listening"], ["streak", "Streak"]];
+    if (!vocabOn()) rows.shift();
+    rows.forEach(function (r) {
+      var lbl = document.createElement("div");
+      lbl.className = "rlabel";
+      lbl.textContent = r[1];
+      grid.appendChild(lbl);
+      for (var i = 13; i >= 0; i--) {
+        var iso = Hub.daysAgoISO(i);
+        var dot = document.createElement("div");
+        dot.className = "dot";
+        if (i === 0) dot.setAttribute("data-today", "1");
+        var status;
+        if (r[0] === "streak") {
+          var level = streakLevel(iso);
+          if (level !== "none") dot.setAttribute("data-level", level);
+          if (STREAK_MARKS[level]) dot.textContent = STREAK_MARKS[level];
+          status = STREAK_TEXT[level];
+        } else {
+          var on = done(r[0], iso);
+          if (on) dot.setAttribute("data-on", "1");
+          var extra = "";
+          if (r[0] === "vocab" && data.anki[iso]) extra = " (" + plural(data.anki[iso], "review") + ")";
+          if (r[0] === "listening" && listeningCount(iso)) extra = " (" + listeningCount(iso) + " done)";
+          status = on ? "done" + extra : "not done";
+        }
+        dot.title = Hub.dateLabel(iso) + " · " + r[1] + ": " + status;
+        grid.appendChild(dot);
+      }
+    });
+    grid.appendChild(document.createElement("div"));
+    for (var j = 13; j >= 0; j--) {
+      var c = document.createElement("div");
+      c.className = "clabel";
+      c.textContent = j === 0 ? "Today" : (j % 3 === 0 ? Hub.dateLabel(Hub.daysAgoISO(j)) : "");
+      grid.appendChild(c);
+    }
+    var sinceAnki = Object.keys(data.anki).length;
+    document.getElementById("gridNote").textContent = sinceAnki
+      ? "Anki reviews count by calendar day and include reviews from Anki desktop and phone once they've synced to AnkiWeb."
+      : "";
+  }
+
+  function loadSummary() {
+    return Hub.api("GET", "/api/summary").then(function (d) { data = d; render(); });
+  }
+
+  function loadDue() {
+    if (data && !vocabOn()) return Promise.resolve();
+    return Hub.api("GET", "/api/anki/decks").then(function (decks) {
+      var top = decks.filter(function (d) { return d.depth === 0; });
+      due = { new: 0, learn: 0, review: 0 };
+      top.forEach(function (d) { due.new += d.new; due.learn += d.learn; due.review += d.review; });
+      due.total = due.new + due.learn + due.review;
+      return Hub.api("GET", "/api/anki/state");
+    }).then(function (st) {
+      if (st && st.sync && st.sync.lastSync) due.synced = new Date(st.sync.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (data) render();
+    }).catch(function () { due = null; });
+  }
+
+  document.getElementById("milestoneClose").addEventListener("click", function () {
+    document.getElementById("milestone").hidden = true;
+  });
+  Hub.setupTheme();
+  loadSummary().then(loadDue).catch(function (e) {
+    document.getElementById("fullStreakSub").textContent = "Couldn't reach the server: " + e.message;
+  });
+  // Refresh when coming back to the tab (e.g. after studying on another device).
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") loadSummary().then(loadDue);
+  });
+})();
+</script>
+</body>
+</html>

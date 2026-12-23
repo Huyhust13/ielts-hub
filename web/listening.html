@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Listening Dictation · IELTS Hub</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F6FD1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/dictation-studio.css">
+</head>
+<body class="hub">
+<nav id="appNav"></nav>
+<div class="wrap">
+
+  <header class="page-head">
+    <div>
+      <h1>Listening Dictation Studio</h1>
+      <p>Cambridge IELTS 15–19 · Listen, type, check endings (<b>-s/-ed</b>), and save words to Anki. Want YouTube shadowing? <a href="/shadowing">Open Shadowing Studio</a>.</p>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+  </header>
+
+  <section class="card ds-resume" id="dsResume" hidden>
+    <div>
+      <div class="muted small">Last session</div>
+      <div class="ds-resume-title" id="dsResumeTitle"></div>
+    </div>
+    <button class="btn primary small" id="dsResumeBtn" type="button">Resume</button>
+  </section>
+
+  <div class="ds-layout">
+    <aside class="card ds-sidebar">
+      <h2 style="margin-top:0">Cambridge 15–19</h2>
+      <div class="ds-book-tabs" id="dsBookTabs"></div>
+      <div id="dsTestsList"></div>
+    </aside>
+
+    <main>
+      <section class="card" id="dsEmptyState">
+        <div class="ds-empty">
+          <b>Pick any Cambridge test part on the left to start practicing.</b><br>
+          <span class="small">Tip: Press <code>Tab</code> to replay the sentence and <code>Enter</code> to check &amp; advance.</span>
+        </div>
+      </section>
+
+      <section class="card" id="dsStage" hidden>
+        <div class="ds-stage-head">
+          <div>
+            <h2 class="ds-stage-title" id="dsStageTitle">—</h2>
+            <div class="ds-stage-sub" id="dsStageSub"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="muted small mono" id="dsTrackProgress"></span>
+            <button class="btn success small" id="dsLogBtn" type="button">Log session</button>
+          </div>
+        </div>
+
+        <div class="ds-modes">
+          <button class="ds-pill active" type="button" data-mode="dictation">1 · Full Dictation</button>
+          <button class="ds-pill" type="button" data-mode="cloze">2 · Cloze (Fill blanks)</button>
+          <button class="ds-pill" type="button" data-mode="shadow">3 · Shadow / Read aloud</button>
+        </div>
+
+        <div class="ds-controls">
+          <button class="btn primary small" id="dsPlayBtn" type="button">▶ Play / Replay</button>
+          <select class="ds-speed" id="dsSpeedSel" aria-label="Playback speed"></select>
+          <label class="ds-toggle"><input type="checkbox" id="dsLoopChk"> Loop sentence</label>
+          <label class="ds-toggle"><input type="checkbox" id="dsSkipMetaChk" checked> Skip exam instructions</label>
+          <span class="spacer"></span>
+          <button class="btn small" id="dsPrevBtn" type="button">← Prev</button>
+          <button class="btn small" id="dsNextBtn" type="button">Next →</button>
+        </div>
+
+        <div class="ds-nav-row">
+          <div>
+            <span class="ds-seg-counter" id="dsSegCounter">Sentence 1 of 1</span>
+            <span class="ds-seg-time mono" id="dsSegTime">0:00 – 0:00</span>
+            <span class="ds-meta-tag" id="dsMetaTag" hidden>Exam instruction</span>
+          </div>
+        </div>
+
+        <!-- Mode 1: Full Dictation -->
+        <div id="dsDictationPane">
+          <textarea class="ds-input" id="dsInput" placeholder="Listen and type what you hear…" autocomplete="off" spellcheck="false"></textarea>
+          <div class="ds-action-row">
+            <button class="btn primary small" id="dsCheckBtn" type="button">Check (Enter)</button>
+            <button class="btn small" id="dsHintBtn" type="button">Hint word (Ctrl+H)</button>
+            <button class="btn small" id="dsRevealBtn" type="button">Reveal answer</button>
+          </div>
+          <div class="ds-shortcuts">
+            <span><kbd>Tab</kbd> Replay</span>
+            <span><kbd>Enter</kbd> Check / Next</span>
+            <span><kbd>Ctrl</kbd>+<kbd>H</kbd> Hint</span>
+            <span><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Prev / Next</span>
+          </div>
+        </div>
+
+        <!-- Mode 2: Cloze -->
+        <div id="dsClozePane" hidden>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+            <span class="muted small">Blank density:</span>
+            <select class="ds-speed" id="dsClozeLevel" aria-label="Cloze difficulty">
+              <option value="easy">Easy (20%)</option>
+              <option value="exam" selected>Exam (35%)</option>
+              <option value="hard">Hard (50%)</option>
+            </select>
+            <span class="muted small">· <kbd>Tab</kbd> next blank · <kbd>Ctrl</kbd>+<kbd>Space</kbd> replay</span>
+          </div>
+          <div class="ds-cloze-box" id="dsClozeBox"></div>
+          <div class="ds-action-row">
+            <button class="btn primary small" id="dsCheckClozeBtn" type="button">Check blanks (Enter)</button>
+            <button class="btn small" id="dsRevealClozeBtn" type="button">Reveal answer</button>
+          </div>
+        </div>
+
+        <!-- Mode 3: Shadow / Read Aloud -->
+        <div id="dsShadowPane" hidden>
+          <div class="ds-shadow-box">
+            <div class="ds-shadow-words" id="dsShadowWords"></div>
+            <div class="ds-action-row" style="margin-top:0">
+              <button class="btn small" id="dsRecBtn" type="button">🎙 Record</button>
+              <button class="btn small" id="dsCompareBtn" type="button" disabled>Compare (Native → Mine)</button>
+              <label class="ds-toggle"><input type="checkbox" id="dsEchoChk" checked> Auto-record after audio</label>
+              <button class="btn success small" id="dsShadowDoneBtn" type="button">✓ Mark practiced</button>
+            </div>
+            <div class="ds-shadow-status" id="dsShadowStatus"></div>
+          </div>
+        </div>
+
+        <!-- Feedback panel -->
+        <div class="ds-feedback" id="dsFeedback" hidden>
+          <div class="ds-fb-head">
+            <span id="dsFbScore"></span>
+            <span class="muted small" id="dsFbHint"></span>
+          </div>
+          <div class="ds-chips" id="dsDiffChips"></div>
+        </div>
+
+        <!-- Mistake tagging -->
+        <div class="ds-tags-row" id="dsErrorTags"></div>
+
+        <!-- Sentence jump strip -->
+        <div class="ds-jump-strip" id="dsJumpStrip"></div>
+      </section>
+
+      <section class="card" style="margin-top:16px">
+        <h2 style="margin-top:0">Recent listening sessions</h2>
+        <div id="dsHistory"></div>
+      </section>
+    </main>
+  </div>
+
+</div>
+
+<!-- Dictionary + Quick-Add Anki popover -->
+<div class="ds-pop" id="dsPop" hidden role="dialog" aria-label="Word lookup">
+  <div class="ds-pop-head">
+    <div>
+      <div class="ds-pop-word" id="dsPopWord"></div>
+      <div class="ds-pop-ipa" id="dsPopIpa"></div>
+    </div>
+    <button class="btn small" id="dsPopClose" type="button" aria-label="Close">×</button>
+  </div>
+  <div class="ds-pop-def" id="dsPopDef"></div>
+  <div class="ds-pop-ex" id="dsPopEx"></div>
+  <button class="btn primary small" id="dsPopSave" type="button" style="width:100%">+ Save to Anki</button>
+</div>
+
+<script src="/static/app.js"></script>
+<script src="/static/dictation-studio.js"></script>
+</body>
+</html>

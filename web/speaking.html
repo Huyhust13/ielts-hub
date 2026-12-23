@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Speaking · IELTS Hub</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F6FD1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .sp-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 12px; }
+  @media (max-width: 720px) { .sp-modes { grid-template-columns: 1fr; } }
+  .sp-card { border: 1px dashed var(--line); border-radius: 12px; padding: 16px; }
+  .sp-card h3 { margin: 0 0 6px; font-size: 0.98rem; }
+  .sp-card p { margin: 0; font-size: 0.84rem; color: var(--muted); }
+  .sp-badge { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--surface-2); color: var(--muted); margin-left: 6px; vertical-align: 2px; }
+  .sp-rules { margin: 10px 0 0; padding-left: 18px; font-size: 0.9rem; color: var(--text); }
+  .sp-rules li { margin-bottom: 6px; }
+</style>
+</head>
+<body class="hub">
+<nav id="appNav"></nav>
+<div class="wrap">
+  <header class="page-head">
+    <div>
+      <h1>AI Speaking Coach <span class="sp-badge">Phase 2</span></h1>
+      <p>Strategy: <b>Simple &amp; Fluent Band 6.0–6.5</b> — correct basic tenses, everyday vocabulary, smooth delivery.</p>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+  </header>
+
+  <section class="card">
+    <h2 style="margin-top:0">Coming in Phase 2 (Push-to-Talk first, Realtime Voice next)</h2>
+    <p class="muted">While Phase 1 focuses on Cam 15–19 Listening Dictation, you can already keep speaking warm in <a href="/shadowing">Shadowing Studio</a> or by reading sentences aloud in <a href="/listening">Listening Mode 3</a>.</p>
+    <div class="sp-modes">
+      <div class="sp-card">
+        <h3>1 · Warm-up Free Talk</h3>
+        <p>5–10 minutes on everyday topics (work, food, routines, travel) with a focus on speaking continuously without long pauses.</p>
+      </div>
+      <div class="sp-card">
+        <h3>2 · Tense Reflex Drill</h3>
+        <p>AI intentionally mixes past, present simple, present perfect, and future questions and checks only basic tense accuracy &amp; flow.</p>
+      </div>
+      <div class="sp-card">
+        <h3>3 · IELTS Part 1–2–3 Mock</h3>
+        <p>Real exam timing (1 min bullet prep + 2 min uninterrupted Part 2 cue card) using Cambridge 15–19 speaking prompts.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Evaluation rules built for your 5.5 → 6.5 goal</h2>
+    <ul class="sp-rules">
+      <li><b>No C1/C2 word stuffing:</b> AI will avoid forcing hard idioms that cause hesitation.</li>
+      <li><b>Tense check first:</b> highlights exact basic tense slips (e.g. <i>Yesterday I go → Yesterday I went</i>).</li>
+      <li><b>Fluency metrics:</b> estimated WPM, pause count, and hesitation markers via Groq Whisper Free Tier / Gemini Flash.</li>
+      <li><b>Simple Band 6.5 rewrite:</b> keeps your own ideas with natural basic connectors (<i>actually, because of that, for example</i>) for immediate re-speaking.</li>
+    </ul>
+  </section>
+</div>
+<script src="/static/app.js"></script>
+<script>Hub.setupTheme();</script>
+</body>
+</html>
