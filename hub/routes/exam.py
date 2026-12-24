@@ -44,8 +44,13 @@ def _build_writing_mocks(pack_dir):
     t2_list = data.get("task2", [])
 
     def _cam_key(item):
+        if item.get("book") and item.get("test"):
+            try:
+                return (int(item["book"]), int(item["test"]))
+            except (TypeError, ValueError):
+                pass
         ref = str(item.get("camRef") or "")
-        m = re.search(r"Cam\s*(\d+)\s*Test\s*(\d+)", ref, re.IGNORECASE)
+        m = re.search(r"Cam(?:bridge)?\s*(\d+)\D+Test\s*(\d+)", ref, re.IGNORECASE)
         if m:
             return (int(m.group(1)), int(m.group(2)))
         return None
@@ -95,12 +100,85 @@ def _build_writing_mocks(pack_dir):
     return mocks
 
 
+def _parse_cam_speaking_raw(raw_text, book, test_num):
+    """Parse OCR/text Cambridge Speaking page (PART 1 / PART 2 / PART 3) into structured turns."""
+    text = str(raw_text or "").replace("\r", "\n")
+    m_p1 = re.search(r"\bPART\s*1\b", text, re.IGNORECASE)
+    m_p2 = re.search(r"\bPART\s*2\b", text, re.IGNORECASE)
+    m_p3 = re.search(r"\bPART\s*3\b", text, re.IGNORECASE)
+
+    def _slice(start_m, end_m):
+        if not start_m:
+            return ""
+        end = end_m.start() if end_m else len(text)
+        return text[start_m.end():end].strip()
+
+    def _extract_questions(block):
+        qs = []
+        # Split into lines, stitch wrapped lines ending without "?" onto next line
+        cleaned = []
+        for ln in block.splitlines():
+            s = re.sub(r"^[•◦°·\-\*o]+\s*", "", ln.strip()).strip()
+            s = re.sub(r"\[Why[^\]]*\]", "", s, flags=re.IGNORECASE).strip()
+            if not s or re.match(
+                r"^(?:EXAMPLE|Example\s*questions?:|Discussion\s*topics?:|The\s*examiner|You\s*will|familiar\s*topics\.?|https?://|\d+$)",
+                s, re.IGNORECASE
+            ):
+                continue
+            cleaned.append(s)
+        buf = ""
+        for s in cleaned:
+            if not buf:
+                buf = s
+            elif "?" in buf or len(buf) > 120:
+                qs.append(buf)
+                buf = s
+            else:
+                buf = buf + " " + s
+            if buf.endswith("?"):
+                qs.append(buf)
+                buf = ""
+        if buf and "?" in buf:
+            qs.append(buf)
+        return [re.sub(r"\s+", " ", q).strip() for q in qs if "?" in q and len(q) >= 12][:5]
+
+    p1_qs = _extract_questions(_slice(m_p1, m_p2))
+    p2_raw = _slice(m_p2, m_p3)
+    p3_qs = _extract_questions(_slice(m_p3, None))
+
+    # Extract Part 2 cue sentence ("Describe ...") and bullet points after "You should say:"
+    topic = f"Cambridge {book} · Test {test_num}"
+    cue = ""
+    bullets = []
+    if p2_raw:
+        m_desc = re.search(r"(Describe\b.*?)(?:You\s*should\s*say:?|$)", p2_raw, re.IGNORECASE | re.DOTALL)
+        if m_desc:
+            cue = re.sub(r"\s+", " ", m_desc.group(1)).strip(" .:") + "."
+            topic = cue[:70].rstrip(".")
+        m_say = re.search(r"You\s*should\s*say:?\s*(.*)", p2_raw, re.IGNORECASE | re.DOTALL)
+        if m_say:
+            b_lines = []
+            for ln in m_say.group(1).splitlines():
+                s = re.sub(r"^[•◦°·\-\*o]+\s*", "", ln.strip()).strip()
+                if not s or re.match(r"^(?:https?://|\d+$)", s, re.IGNORECASE):
+                    continue
+                if re.match(r"^(?:and\s*explain|when|where|what|who|how|why)\b", s, re.IGNORECASE):
+                    b_lines.append(s)
+                elif b_lines:
+                    b_lines[-1] = b_lines[-1] + " " + s
+                else:
+                    b_lines.append(s)
+            bullets = [re.sub(r"\s+", " ", b).strip() for b in b_lines if len(b) >= 4][:5]
+    return p1_qs, {"topic": topic, "cue": cue or f"Describe a topic from Cambridge IELTS {book} Test {test_num}.", "bullets": bullets}, p3_qs
+
+
 def _build_speaking_mocks(pack_dir):
-    """Return 12 curated Part 1-2-3 mocks + any OCR-extracted Cam 18-19 cue card sets."""
+    """Return OCR-extracted Cam 18-19 Speaking sets (first!) + 12 curated Part 1-2-3 mocks."""
     bank = speaking_bank.get_bank()
-    mocks = []
+    cam_mocks = []
+    curated_mocks = []
     for m in bank.get("mock", []):
-        mocks.append({
+        curated_mocks.append({
             "id": m["id"],
             "title": m["title"],
             "source": "Cambridge-style Mock",
@@ -108,7 +186,6 @@ def _build_speaking_mocks(pack_dir):
             "part2": m.get("part2", {}),
             "part3": m.get("part3", []),
         })
-    # Include Cam OCR speaking sets if present in prompts.json
     import json, os
     prompts_path = os.path.join(pack_dir, "prompts.json") if pack_dir else ""
     if prompts_path and os.path.isfile(prompts_path):
@@ -116,21 +193,28 @@ def _build_speaking_mocks(pack_dir):
             with open(prompts_path, encoding="utf-8") as f:
                 raw = json.load(f)
             warmups = bank.get("warmup", [])
-            for idx, item in enumerate(raw.get("speaking", [])):
-                if not isinstance(item, dict):
-                    continue
-                book = item.get("book")
-                test_num = item.get("test")
-                if not book or not test_num:
-                    continue
-                # Extract simple cue prompt and part 3 questions from OCR text if available
-                p2_text = str(item.get("part2Text") or item.get("cue") or "").strip()
-                p3_qs = item.get("part3") if isinstance(item.get("part3"), list) else []
-                p1_qs = item.get("part1") if isinstance(item.get("part1"), list) else []
+            items = sorted(
+                [x for x in raw.get("speaking", []) if isinstance(x, dict) and x.get("book") and x.get("test")],
+                key=lambda x: (int(x["book"]), int(x["test"])),
+                reverse=True,
+            )
+            for idx, item in enumerate(items):
+                book = int(item["book"])
+                test_num = int(item["test"])
+                if item.get("raw"):
+                    p1_qs, p2_obj, p3_qs = _parse_cam_speaking_raw(item["raw"], book, test_num)
+                else:
+                    p1_qs = item.get("part1") if isinstance(item.get("part1"), list) else []
+                    p2_obj = {
+                        "topic": str(item.get("topic") or f"Cam {book} Test {test_num} Part 2"),
+                        "cue": str(item.get("part2Text") or item.get("cue") or "").strip(),
+                        "bullets": item.get("bullets") or [],
+                    }
+                    p3_qs = item.get("part3") if isinstance(item.get("part3"), list) else []
                 if not p1_qs and warmups:
                     w = warmups[idx % len(warmups)]
                     p1_qs = [w["starter"]] + list(w.get("followUps", [])[:3])
-                if not p2_text and not item.get("topic"):
+                if not p2_obj.get("cue"):
                     continue
                 if not p3_qs:
                     p3_qs = [
@@ -138,21 +222,17 @@ def _build_speaking_mocks(pack_dir):
                         "How has this changed compared to 20 years ago in your country?",
                         "Do you think the situation will change in the next ten years?",
                     ]
-                mocks.append({
-                    "id": f"cam{int(book):02d}_t{int(test_num)}",
-                    "title": f"Cambridge IELTS {book} — Test {test_num} (Speaking)",
+                cam_mocks.append({
+                    "id": f"cam{book:02d}_t{test_num}",
+                    "title": f"Cambridge IELTS {book} — Test {test_num}",
                     "source": f"Cam {book} Test {test_num}",
                     "part1": p1_qs[:5],
-                    "part2": {
-                        "topic": str(item.get("topic") or f"Cam {book} Test {test_num} Part 2"),
-                        "cue": p2_text or f"Describe a topic from Cambridge IELTS {book} Test {test_num}.",
-                        "bullets": item.get("bullets") or [],
-                    },
+                    "part2": p2_obj,
                     "part3": p3_qs[:5],
                 })
         except (OSError, json.JSONDecodeError, ValueError):
             pass
-    return mocks
+    return cam_mocks + curated_mocks
 
 
 @bp.before_request
@@ -202,6 +282,86 @@ def delete_attempt(attempt_id):
     if not exam_service.delete_attempt(get_db(), g.user["id"], attempt_id):
         return jsonify(error="Exam attempt not found."), 404
     return jsonify(ok=True)
+
+
+@bp.patch("/attempts/<int:attempt_id>/override")
+def override_attempt(attempt_id):
+    """Manually mark Listening/Reading questions correct/wrong & recalculate band."""
+    conn = get_db()
+    att = exam_service.get_attempt(conn, g.user["id"], attempt_id)
+    if not att:
+        return jsonify(error="Exam attempt not found."), 404
+    if att["skill"] not in ("listening", "reading"):
+        return jsonify(error="Manual override is only for Listening/Reading exams."), 400
+
+    data = _json()
+    overrides = {}
+    if isinstance(data.get("overrides"), dict):
+        for k, v in data["overrides"].items():
+            try:
+                overrides[int(k)] = bool(v)
+            except (TypeError, ValueError):
+                continue
+    elif "q" in data and "ok" in data:
+        try:
+            overrides[int(data["q"])] = bool(data["ok"])
+        except (TypeError, ValueError):
+            return jsonify(error="Invalid question number."), 400
+    if not overrides:
+        return jsonify(error="No overrides provided."), 400
+
+    fb = dict(att.get("feedback") or {})
+    results = list(fb.get("results") or [])
+    if not results:
+        return jsonify(error="Attempt has no question results to override."), 400
+
+    for r in results:
+        qn = int(r.get("q", 0))
+        if qn in overrides:
+            r["ok"] = overrides[qn]
+            r["gradable"] = True
+            r["manualOverride"] = True
+
+    gradable = [r for r in results if r.get("gradable")]
+    correct = sum(1 for r in gradable if r.get("ok"))
+    total = len(gradable)
+    if att["skill"] == "listening":
+        band = lpack.estimate_listening_band(correct, total) if total else None
+        tid = att.get("testId", "")
+        part_scores = []
+        for p in (1, 2, 3, 4):
+            items = [r for r in results if (p - 1) * 10 + 1 <= int(r["q"]) <= p * 10 and r.get("gradable")]
+            part_scores.append({
+                "part": p,
+                "correct": sum(1 for r in items if r.get("ok")),
+                "total": len(items),
+                "trackId": f"{tid}_p{p}" if re.fullmatch(r"cam\d{2}_t[1-4]", tid) else "",
+            })
+        subscores = {"partScores": part_scores}
+        fb["partScores"] = part_scores
+    else:
+        band = writing_bank.estimate_reading_band(correct, total) if total else None
+        passage_scores = []
+        for part, qs, qe in ((1, 1, 13), (2, 14, 26), (3, 27, 40)):
+            items = [r for r in results if qs <= int(r["q"]) <= qe and r.get("gradable")]
+            passage_scores.append({
+                "part": part,
+                "qStart": qs,
+                "qEnd": qe,
+                "correct": sum(1 for r in items if r.get("ok")),
+                "total": len(items),
+            })
+        subscores = {"passageScores": passage_scores}
+        fb["passageScores"] = passage_scores
+
+    fb["results"] = results
+    fb["correct"] = correct
+    fb["total"] = total
+    fb["band"] = band
+
+    exam_service.update_attempt_score(conn, g.user["id"], attempt_id, correct, total, band, subscores, fb)
+    updated = exam_service.get_attempt(conn, g.user["id"], attempt_id)
+    return jsonify(updated)
 
 
 # ---- Listening Mock Exam --------------------------------------------------------

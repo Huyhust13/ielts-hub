@@ -35,6 +35,7 @@
     wDraft1: "",
     wDraft2: "",
     // Speaking
+    spHideText: false,
     spQueue: [],       // [{part, question, cue, bullets}]
     spIdx: 0,
     spPhase: "idle",   // part1 | part2_prep | part2_speak | part3 | grading
@@ -211,14 +212,18 @@
 
   function loadCatalogs() {
     var pL = api("GET", "/api/exam/listening/catalog").then(function (cat) {
-      var items = [];
+      var withKeys = [];
+      var noKeys = [];
       (cat.books || []).slice().reverse().forEach(function (b) {
         (b.tests || []).forEach(function (t) {
-          var label = t.title + (t.audioComplete ? "" : " [Audio missing]") +
-            " (" + (t.answerCount || 0) + "/40 keys)";
-          items.push({ id: t.id, label: label, disabled: !t.audioComplete });
+          var keyLabel = t.answerCount > 0 ? " (" + t.answerCount + "/40 keys)" : " [No key — manual check]";
+          var label = t.title + (t.audioComplete ? "" : " [Audio missing]") + keyLabel;
+          var entry = { id: t.id, label: label, disabled: !t.audioComplete };
+          if (t.answerCount > 0) withKeys.push(entry);
+          else noKeys.push(entry);
         });
       });
+      var items = withKeys.concat(noKeys);
       state.catalogs.listening = items;
       fillSelect("exListenSel", items, "No Listening exam packs extracted yet");
       $("exStartListenBtn").disabled = !items.some(function (x) { return !x.disabled; });
@@ -330,7 +335,26 @@
 
   // ---- SHARED Q1-40 ANSWER SHEET -----------------------------------------------
 
-  function buildAnswerSheet(sheetId, navId, countId, answersObj, showTF) {
+  function lrDraftKey(skill, testId) {
+    return DRAFT_KEY_PREFIX + skill + "-" + testId;
+  }
+
+  function saveLRDraft(skill, testId, obj) {
+    try { localStorage.setItem(lrDraftKey(skill, testId), JSON.stringify(obj)); } catch (e) {}
+  }
+
+  function loadLRDraft(skill, testId) {
+    try {
+      var raw = JSON.parse(localStorage.getItem(lrDraftKey(skill, testId)) || "null");
+      return (raw && typeof raw === "object") ? raw : {};
+    } catch (e) { return {}; }
+  }
+
+  function clearLRDraft(skill, testId) {
+    try { localStorage.removeItem(lrDraftKey(skill, testId)); } catch (e) {}
+  }
+
+  function buildAnswerSheet(sheetId, navId, countId, answersObj, showTF, onChange) {
     var sheet = $(sheetId);
     var nav = $(navId);
     sheet.innerHTML = "";
@@ -363,6 +387,7 @@
           var qk = state.rLastInput.getAttribute("data-q");
           answersObj[qk] = lbl;
           refreshCount();
+          if (onChange) onChange();
         });
         tfBar.appendChild(b);
       });
@@ -372,6 +397,7 @@
     for (var q = 1; q <= 40; q++) {
       (function (qn) {
         var row = makeEl("div", "ex-qrow");
+        row.setAttribute("data-qrow", String(qn));
         row.appendChild(makeEl("span", "ex-qnum", qn + "."));
         var inp = makeEl("input", "ex-qinp");
         inp.type = "text";
@@ -385,6 +411,7 @@
         inp.addEventListener("input", function () {
           answersObj[String(qn)] = inp.value;
           refreshCount();
+          if (onChange) onChange();
         });
         row.appendChild(inp);
         sheet.appendChild(row);
@@ -414,7 +441,7 @@
         return;
       }
       state.testData = test;
-      state.lAnswers = {};
+      state.lAnswers = loadLRDraft("listening", test.id);
       state.lPartIdx = 0;
       state.lViewPart = 1;
       state.lInFinalCheck = false;
@@ -432,8 +459,10 @@
         b.addEventListener("click", function () { renderListeningPartPages(p.part); });
         tabs.appendChild(b);
       });
+      buildAnswerSheet("exLSheet", "exLQNav", "exLCount", state.lAnswers, false, function () {
+        saveLRDraft("listening", test.id, state.lAnswers);
+      });
       renderListeningPartPages(1);
-      buildAnswerSheet("exLSheet", "exLQNav", "exLCount", state.lAnswers, false);
       startListeningAudioPart(0);
     }).catch(function (e) { toast(e.message, 4000); });
   }
@@ -455,6 +484,16 @@
       img.style.width = zoom + "%";
       host.appendChild(img);
     });
+    // Highlight & auto-scroll Q1-40 answer sheet to the active Part range
+    var qStart = (partNum - 1) * 10 + 1;
+    var qEnd = partNum * 10;
+    var rows = document.querySelectorAll("#exLSheet [data-qrow]");
+    rows.forEach(function (r) {
+      var qn = Number(r.getAttribute("data-qrow"));
+      r.classList.toggle("active-part", qn >= qStart && qn <= qEnd);
+    });
+    var firstRow = document.querySelector('#exLSheet [data-qrow="' + qStart + '"]');
+    if (firstRow) firstRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function ensureListeningAudio() {
@@ -523,11 +562,13 @@
       strictMode: state.strictMode,
       durationSec: elapsedSec()
     }).then(function (res) {
+      clearLRDraft("listening", state.testData.id);
       renderReview(res, {
-        skill: "listening", title: res.title, bandScore: res.band,
+        id: res.attemptId, skill: "listening", title: res.title, bandScore: res.band,
         rawScore: res.correct, maxScore: res.total, durationSec: elapsedSec(),
         subscores: { partScores: res.partScores }, feedback: res
       });
+      state.activeSkill = null;
       loadOverview();
     }).catch(function (e) {
       state.submitting = false;
@@ -545,7 +586,7 @@
     state.strictMode = $("exReadStrict").checked;
     api("GET", "/api/exam/reading/test/" + encodeURIComponent(tid)).then(function (test) {
       state.testData = test;
-      state.rAnswers = {};
+      state.rAnswers = loadLRDraft("reading", test.id);
       state.rLastInput = null;
       showRoom("reading", test.title);
 
@@ -561,7 +602,9 @@
       var first = test.passages[0];
       state.rMode = first && first.hasText ? "text" : "pdf";
       renderReadingPassage(1);
-      buildAnswerSheet("exRSheet", "exRQNav", "exRCount", state.rAnswers, true);
+      buildAnswerSheet("exRSheet", "exRQNav", "exRCount", state.rAnswers, true, function () {
+        saveLRDraft("reading", test.id, state.rAnswers);
+      });
       startCountdown(60 * 60, function () { submitReadingMock(true); });
     }).catch(function (e) { toast(e.message, 4000); });
   }
@@ -638,11 +681,13 @@
       strictMode: state.strictMode,
       durationSec: elapsedSec()
     }).then(function (res) {
+      clearLRDraft("reading", state.testData.id);
       renderReview(res, {
-        skill: "reading", title: res.title, bandScore: res.band,
+        id: res.attemptId, skill: "reading", title: res.title, bandScore: res.band,
         rawScore: res.correct, maxScore: res.total, durationSec: elapsedSec(),
         subscores: { passageScores: res.passageScores }, feedback: res
       });
+      state.activeSkill = null;
       loadOverview();
     }).catch(function (e) {
       state.submitting = false;
@@ -740,10 +785,11 @@
     }).then(function (res) {
       clearWritingDraft();
       renderReview(res, {
-        skill: "writing", title: res.title, bandScore: res.weightedOverall,
+        id: res.attemptId, skill: "writing", title: res.title, bandScore: res.weightedOverall,
         rawScore: (res.task1.wordCount || 0) + (res.task2.wordCount || 0), maxScore: 400,
         durationSec: elapsedSec(), feedback: res
       });
+      state.activeSkill = null;
       loadOverview();
     }).catch(function (e) {
       state.submitting = false;
@@ -793,6 +839,7 @@
     var mock = state.catalogs.speaking.filter(function (x) { return x.id === tid; })[0];
     if (!mock) return;
     state.strictMode = $("exSpeakStrict").checked;
+    state.spHideText = $("exSpeakHideText").checked;
     state.testData = mock;
     state.spQueue = [];
     (mock.part1 || []).forEach(function (q) {
@@ -844,6 +891,7 @@
       $("exRunClock").textContent = "01:00";
       $("exSpQuestion").textContent = "You have 1 minute to prepare notes on this cue card.";
       $("exSpCue").hidden = false;
+      $("exSpRevealQBtn").hidden = true;
       $("exSpCueTopic").textContent = item.topic || "";
       $("exSpCueBody").textContent = item.cue || "";
       var ul = $("exSpCueBullets");
@@ -867,7 +915,14 @@
       state.spPhase = item.part;
       $("exSpPhase").textContent = item.part === "part1" ? "Part 1" : "Part 3";
       $("exRunClock").textContent = item.part === "part1" ? "PART 1" : "PART 3";
-      $("exSpQuestion").textContent = item.question;
+      if (state.spHideText) {
+        $("exSpQuestion").textContent = "🎧 Listen to the examiner’s question…";
+        $("exSpRevealQBtn").hidden = false;
+        $("exSpRevealQBtn").textContent = "👁 Show question text";
+      } else {
+        $("exSpQuestion").textContent = item.question;
+        $("exSpRevealQBtn").hidden = true;
+      }
       $("exSpCue").hidden = true;
       $("exSpPrepWrap").hidden = true;
       $("exSpControls").hidden = false;
@@ -995,9 +1050,10 @@
       });
     }).then(function (res) {
       renderReview(res, {
-        skill: "speaking", title: res.title, bandScore: res.band,
+        id: res.attemptId, skill: "speaking", title: res.title, bandScore: res.band,
         durationSec: elapsedSec(), subscores: res.bandEstimate, feedback: res
       });
+      state.activeSkill = null;
       loadOverview();
     }).catch(function (e) {
       state.submitting = false;
@@ -1092,14 +1148,35 @@
     ["Q", "Your Answer", "Official Key", "Status"].forEach(function (h) { hr.appendChild(makeEl("th", "", h)); });
     thead.appendChild(hr);
     tbl.appendChild(thead);
+    var attemptId = att.id || fb.attemptId;
     var tb = document.createElement("tbody");
     (fb.results || []).forEach(function (r) {
       var tr = document.createElement("tr");
       tr.appendChild(makeEl("td", "mono", String(r.q)));
       tr.appendChild(makeEl("td", "", r.user || "—"));
       tr.appendChild(makeEl("td", "", r.expected || "(check key image)"));
-      tr.appendChild(makeEl("td", r.gradable ? (r.ok ? "ex-diff-ok" : "ex-diff-bad") : "muted small",
-        r.gradable ? (r.ok ? "✓" : "✗") : "Manual"));
+      var tdSt = document.createElement("td");
+      if (attemptId) {
+        var btn = makeEl("button", "ex-override-btn" + (r.gradable ? (r.ok ? " ok" : " bad") : ""),
+          r.gradable ? (r.ok ? "✓" : "✗") + (r.manualOverride ? "*" : "") : "Manual");
+        btn.type = "button";
+        btn.title = "Click to manually toggle Correct / Wrong & recalculate Band";
+        btn.addEventListener("click", function () {
+          var nextOk = r.gradable ? !r.ok : true;
+          btn.disabled = true;
+          api("PATCH", "/api/exam/attempts/" + attemptId + "/override", { q: r.q, ok: nextOk })
+            .then(function (updated) {
+              renderReview(updated.feedback || {}, updated);
+              loadOverview();
+            })
+            .catch(function (e) { btn.disabled = false; toast(e.message, 4000); });
+        });
+        tdSt.appendChild(btn);
+      } else {
+        tdSt.className = r.gradable ? (r.ok ? "ex-diff-ok" : "ex-diff-bad") : "muted small";
+        tdSt.textContent = r.gradable ? (r.ok ? "✓" : "✗") : "Manual";
+      }
+      tr.appendChild(tdSt);
       tb.appendChild(tr);
     });
     tbl.appendChild(tb);
@@ -1232,8 +1309,19 @@
 
     $("exAbortBtn").addEventListener("click", function () {
       if (!window.confirm("Abort this mock exam? Unsubmitted answers will be discarded.")) return;
+      if (state.testData && (state.activeSkill === "listening" || state.activeSkill === "reading")) {
+        clearLRDraft(state.activeSkill, state.testData.id);
+      }
+      state.activeSkill = null;
       stopAllTimersAndMedia();
       showScreen("lobby");
+    });
+
+    window.addEventListener("beforeunload", function (e) {
+      if (state.activeSkill && !state.submitting) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
     });
 
     $("exSubmitBtn").addEventListener("click", function () {
@@ -1281,6 +1369,13 @@
     $("exSpReplayQBtn").addEventListener("click", function () {
       var it = state.spQueue[state.spIdx];
       if (it) speakExaminerQuestion(it.question);
+    });
+    $("exSpRevealQBtn").addEventListener("click", function () {
+      var it = state.spQueue[state.spIdx];
+      if (it) {
+        $("exSpQuestion").textContent = it.question;
+        $("exSpRevealQBtn").hidden = true;
+      }
     });
     $("exSpStartP2NowBtn").addEventListener("click", beginPart2Speaking);
     $("exSpRecBtn").addEventListener("click", function () { startSpeakingRecording(); });

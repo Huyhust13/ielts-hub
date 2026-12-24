@@ -1,4 +1,4 @@
-// English Hub service worker: shows reminder notifications (Web Push) and opens the
+// IELTS Hub service worker: shows reminder notifications (Web Push) and opens the
 // app when one is tapped. It deliberately doesn't cache pages; the app needs the server.
 self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (event) { event.waitUntil(self.clients.claim()); });
@@ -6,7 +6,7 @@ self.addEventListener("activate", function (event) { event.waitUntil(self.client
 self.addEventListener("push", function (event) {
   var data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(data.title || "English Hub", {
+  event.waitUntil(self.registration.showNotification(data.title || "IELTS Hub", {
     body: data.body || "",
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",

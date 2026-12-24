@@ -241,6 +241,36 @@ WRITING_TASK2 = [
 ]
 
 
+def _clean_cam_prompt(raw, is_task1=False):
+    """Strip Cambridge header boilerplate and trailing OCR chart-axis garbage (handles missing spaces)."""
+    text = str(raw or "").replace("\r", "\n").strip()
+    if not text:
+        return ""
+    marker = r"Write\s*at\s*least\s*150\s*words\.?" if is_task1 else r"Write\s*at\s*least\s*250\s*words\.?"
+    m_end = re.search(marker, text, re.IGNORECASE)
+    if m_end:
+        text = text[:m_end.end()].strip()
+
+    cleaned_lines = []
+    skip_head = True
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s:
+            if cleaned_lines and cleaned_lines[-1] != "":
+                cleaned_lines.append("")
+            continue
+        if skip_head and re.match(
+            r"^(?:Test\s*[1-4]|WRITING|WRITING\s*TASK\s*[12]|You\s*should\s*spend\s*about\s*\d+\s*minutes\s*on\s*this\s*task\.?|Writing)$",
+            s, re.IGNORECASE
+        ):
+            continue
+        skip_head = False
+        if re.match(r"^https?://", s, re.IGNORECASE) or re.fullmatch(r"\d{1,3}|p\.\d+", s, re.IGNORECASE):
+            continue
+        cleaned_lines.append(s)
+    return "\n".join(cleaned_lines).strip()
+
+
 def load_prompts(pack_dir):
     """Return built-in Writing Task 1 & 2 prompts merged with OCR-extracted Cam prompts."""
     task1 = [dict(p, chartUrl="") for p in WRITING_TASK1]
@@ -257,11 +287,13 @@ def load_prompts(pack_dir):
                     cf = str(p.get("chartFile") or "").strip()
                     item = {
                         "id": str(p.get("id") or ""),
+                        "book": p.get("book"),
+                        "test": p.get("test"),
                         "task": "task1",
                         "title": str(p.get("title") or "Cambridge Task 1"),
                         "type": str(p.get("type") or "Cambridge OCR"),
                         "camRef": str(p.get("camRef") or "Cambridge"),
-                        "prompt": str(p.get("prompt") or ""),
+                        "prompt": _clean_cam_prompt(p.get("prompt") or "", is_task1=True),
                         "chartFile": cf,
                         "chartUrl": f"/api/practice/chart/{cf}" if cf and CHART_FILE_RE.fullmatch(cf) else "",
                         "checklist": TASK1_CHECKLIST,
@@ -271,11 +303,13 @@ def load_prompts(pack_dir):
                 for p in data.get("writingTask2", []):
                     item = {
                         "id": str(p.get("id") or ""),
+                        "book": p.get("book"),
+                        "test": p.get("test"),
                         "task": "task2",
                         "title": str(p.get("title") or "Cambridge Task 2"),
                         "type": str(p.get("type") or "Cambridge OCR"),
                         "camRef": str(p.get("camRef") or "Cambridge"),
-                        "prompt": str(p.get("prompt") or ""),
+                        "prompt": _clean_cam_prompt(p.get("prompt") or "", is_task1=False),
                         "checklist": TASK2_CHECKLIST,
                     }
                     if item["id"] and item["prompt"]:

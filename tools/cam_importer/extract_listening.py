@@ -100,36 +100,81 @@ def _is_noise_ans(val: str) -> bool:
     ))
 
 
+def _extract_key_text_two_column(page: fitz.Page, scanned: bool, dpi: int = 175) -> str:
+    """Extract a 2-column Cambridge Answer Key page cleanly (left col -> right col, excluding footer)."""
+    rect = page.rect
+    left_clip = fitz.Rect(0, 0, rect.width * 0.50, rect.height * 0.86)
+    right_clip = fitz.Rect(rect.width * 0.48, 0, rect.width, rect.height * 0.86)
+    if scanned:
+        left_txt = _ocr_page(page, dpi=dpi, clip=left_clip)
+        right_txt = _ocr_page(page, dpi=dpi, clip=right_clip)
+    else:
+        left_txt = page.get_text("text", clip=left_clip, sort=True) or ""
+        right_txt = page.get_text("text", clip=right_clip, sort=True) or ""
+    return left_txt + "\n" + right_txt
+
+
+def _extract_key_text_from_image(img_path: Path, dpi_scale: float = 1.0) -> str:
+    """Extract 2-column text directly from an already-saved key JPEG image (fast --keys-only)."""
+    doc = fitz.open(str(img_path))
+    try:
+        page = doc[0]
+        rect = page.rect
+        left_clip = fitz.Rect(0, 0, rect.width * 0.50, rect.height * 0.86)
+        right_clip = fitz.Rect(rect.width * 0.48, 0, rect.width, rect.height * 0.86)
+        base_dpi = int(120 * dpi_scale)
+        left_txt = _ocr_page(page, dpi=base_dpi, clip=left_clip)
+        right_txt = _ocr_page(page, dpi=base_dpi, clip=right_clip)
+        return left_txt + "\n" + right_txt
+    finally:
+        doc.close()
+
+
 def _parse_listening_answer_key(text: str) -> dict[str, str]:
-    """Parse numbered IELTS Listening answers (1..40), including paired '11 & 12 ... A, E'."""
+    """Parse numbered IELTS Listening answers (1..40), including 2-column & 'IN EITHER ORDER' pairs."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     answers: dict[str, str] = {}
 
-    # Pass 0: paired two-letter lines like "11 & 12 IN EITHER ORDER A, E" or "11, 12 A, E"
-    for i, ln in enumerate(lines):
-        m_pair = re.match(r"^(\d{1,2})\s*(?:&|and|,)\s*(\d{1,2})\b(.*)$", ln, re.IGNORECASE)
-        if m_pair:
-            q1, q2 = int(m_pair.group(1)), int(m_pair.group(2))
-            rest = m_pair.group(3)
-            if 1 <= q1 <= 40 and 1 <= q2 <= 40 and abs(q2 - q1) == 1:
-                search_chunk = rest
-                if not re.search(r"\b[A-J]\s*[,/&]\s*[A-J]\b", search_chunk, re.IGNORECASE):
-                    if i + 1 < len(lines):
-                        search_chunk += " " + lines[i + 1]
-                letters = re.findall(r"\b([A-J])\b", search_chunk.upper())
-                # Filter out stray single letters from "IN EITHER ORDER" (none match A-J except none, safe!)
-                # Prefer explicit comma/slash/ampersand pair first
-                m_let = re.search(r"\b([A-J])\s*(?:,|/|&|AND)\s*([A-J])\b", search_chunk.upper())
-                if m_let:
-                    pair_val = f"{m_let.group(1)} / {m_let.group(2)}"
-                    answers[str(q1)] = pair_val
-                    answers[str(q2)] = pair_val
-                elif len(letters) == 2:
-                    pair_val = f"{letters[0]} / {letters[1]}"
-                    answers[str(q1)] = pair_val
-                    answers[str(q2)] = pair_val
+    def _is_single_opt(s: str) -> bool:
+        return bool(re.fullmatch(r"[A-Ja-j]", s.strip()))
 
-    # Pass 1: inline "12 FALSE" or "1. harbour" or "11 B"
+    # Pass 0: paired two-letter lines like:
+    #   "27&28 IN EITHER ORDER" followed by "B" / "E" (or "B, E")
+    #   "29&30" / "IN EITHER ORDER" / "A" / "C"
+    #   "11 & 12 IN EITHER ORDER A, E"
+    for i, ln in enumerate(lines):
+        m_pair = re.match(r"^(\d{1,2})\s*(?:&|and|,|-|–)\s*(\d{1,2})\b(.*)$", ln, re.IGNORECASE)
+        if not m_pair:
+            continue
+        q1, q2 = int(m_pair.group(1)), int(m_pair.group(2))
+        if not (1 <= q1 <= 40 and 1 <= q2 <= 40 and abs(q2 - q1) == 1):
+            continue
+        # Only treat as pair if rest mentions "EITHER", is empty, or has two letters
+        rest = m_pair.group(3).strip()
+        if rest and not re.search(r"EITHER|ORDER|\b[A-J]\s*[,/&]\s*[A-J]\b", rest, re.IGNORECASE):
+            continue
+        # Collect candidate option letters from `rest` and next few lines (stopping at next question number)
+        window = [rest] if rest else []
+        for j in range(i + 1, min(len(lines), i + 6)):
+            nxt = lines[j].strip()
+            if re.match(r"^\d{1,2}(?:\s|$|\.|&)", nxt):
+                break
+            window.append(nxt)
+        joined = " ".join(window).upper()
+        m_let = re.search(r"\b([A-J])\s*(?:,|/|&|AND|\s+)\s*([A-J])\b", re.sub(r"IN\s+EITHER\s+ORDER", " ", joined))
+        if not m_let:
+            # Handle stacked single-letter tokens
+            singles = [w.strip().upper() for w in window if _is_single_opt(w)]
+            if len(singles) >= 2:
+                pair_val = f"{singles[0]} / {singles[1]}"
+                answers[str(q1)] = pair_val
+                answers[str(q2)] = pair_val
+        else:
+            pair_val = f"{m_let.group(1)} / {m_let.group(2)}"
+            answers[str(q1)] = pair_val
+            answers[str(q2)] = pair_val
+
+    # Pass 1: inline "12 FALSE", "1. harbour", "11 B", "24 c"
     for ln in lines:
         if re.match(r"^\d{1,2}\s*(?:&|and|,)\s*\d{1,2}\b", ln, re.IGNORECASE):
             continue
@@ -141,7 +186,7 @@ def _parse_listening_answer_key(text: str) -> dict[str, str]:
                 if not re.fullmatch(r"\d+\s*[-–]\s*\d+", val) and not re.match(r"^IN EITHER ORDER\b", val, re.IGNORECASE):
                     answers[str(q)] = _clean_ans(val)
 
-    # Pass 2: stacked pairs ("1\nDwyer") common in PyMuPDF / OCR extraction
+    # Pass 2: stacked pairs ("1\nDwyer", "11\nc")
     i = 0
     while i < len(lines) - 1:
         ln = lines[i]
@@ -156,21 +201,34 @@ def _parse_listening_answer_key(text: str) -> dict[str, str]:
                         continue
         i += 1
 
-    # Also handle paired "A, E" written directly after "11 & 12" with stacked "IN EITHER ORDER"
-    for i, ln in enumerate(lines):
-        if "IN EITHER ORDER" in ln.upper() or "EITHER ORDER" in ln.upper():
-            # look backward up to 3 lines for q numbers, forward up to 2 for letters
-            ctx = " ".join(lines[max(0, i - 3):min(len(lines), i + 3)]).upper()
-            m_q = re.search(r"\b(\d{1,2})\s*(?:&|AND|,|-|–)\s*(\d{1,2})\b", ctx)
-            m_l = re.search(r"\b([A-J])\s*(?:,|/|&|AND)\s*([A-J])\b", ctx)
-            if m_q and m_l:
-                q1, q2 = int(m_q.group(1)), int(m_q.group(2))
-                if 1 <= q1 <= 40 and 1 <= q2 <= 40 and abs(q2 - q1) == 1:
-                    pair_val = f"{m_l.group(1)} / {m_l.group(2)}"
-                    if str(q1) not in answers:
-                        answers[str(q1)] = pair_val
-                    if str(q2) not in answers:
-                        answers[str(q2)] = pair_val
+    # Pass 3: OCR sometimes groups numbers then answers in a column block (e.g. 38\n39\n40\nemployment\nweapons\ntourism)
+    i = 0
+    while i < len(lines):
+        nums = []
+        j = i
+        while j < len(lines) and re.fullmatch(r"\d{1,2}", lines[j]):
+            qn = int(lines[j])
+            if 1 <= qn <= 40 and (not nums or qn == nums[-1] + 1):
+                nums.append(qn)
+                j += 1
+            else:
+                break
+        if len(nums) >= 2:
+            vals = []
+            k = j
+            while k < len(lines) and len(vals) < len(nums):
+                cand = lines[k].strip()
+                if re.fullmatch(r"\d{1,2}", cand) or _is_noise_ans(cand) or "EITHER ORDER" in cand.upper():
+                    break
+                vals.append(cand)
+                k += 1
+            if len(vals) == len(nums):
+                for qn, val in zip(nums, vals):
+                    if str(qn) not in answers and len(val) <= 50:
+                        answers[str(qn)] = _clean_ans(val)
+                i = k
+                continue
+        i += 1
 
     return {str(q): answers[str(q)] for q in range(1, 41) if str(q) in answers}
 
@@ -341,11 +399,11 @@ def extract_book(book: int, pdf_path: Path, out_root: Path) -> dict:
         if key_idx is not None and 0 <= key_idx < n:
             key_fn = f"t{tnum}_key.jpg"
             _save_jpeg(doc[key_idx], book_dir / key_fn, dpi=150, quality=85)
-            key_txt = _ocr_page(doc[key_idx], dpi=165) if scanned else (doc[key_idx].get_text("text") or "")
+            key_txt = _extract_key_text_two_column(doc[key_idx], scanned=scanned, dpi=175)
             answers = _parse_listening_answer_key(key_txt)
             # If scanned PDF parsed very few answers, try higher DPI
-            if scanned and len(answers) < 28:
-                key_txt2 = _ocr_page(doc[key_idx], dpi=210)
+            if scanned and len(answers) < 36:
+                key_txt2 = _extract_key_text_two_column(doc[key_idx], scanned=True, dpi=220)
                 ans2 = _parse_listening_answer_key(key_txt2)
                 if len(ans2) > len(answers):
                     answers = ans2
@@ -429,11 +487,67 @@ def rebuild_index(out_root: Path):
     print(f"Wrote index.json: {total_tests} tests across {len(books_out)} books.", flush=True)
 
 
+def reparse_keys_only(book: int, pdf_path: Path | None, out_root: Path):
+    """Fast 2-column re-parse of existing key pages without re-rendering question pages."""
+    book_dir = out_root / "listening_exam" / f"cam{book:02d}"
+    if not book_dir.is_dir():
+        return
+    native_doc = None
+    scanned = True
+    if pdf_path and pdf_path.is_file():
+        native_doc = fitz.open(str(pdf_path))
+        scanned = _is_scanned_pdf(native_doc)
+    try:
+        # For native text PDFs, locate key page numbers quickly
+        native_key_pages: dict[int, int] = {}
+        if native_doc is not None and not scanned:
+            for i in range(max(80, len(native_doc) // 2), len(native_doc)):
+                c = _compact((native_doc[i].get_text("text") or "")[:500])
+                if "ANSWERKEY" in c and "LISTENING" in c and "READINGPASSAGE1" not in c:
+                    m_t = re.search(r"TEST([1-4])", c)
+                    if m_t:
+                        native_key_pages.setdefault(int(m_t.group(1)), i)
+
+        for tj in sorted(book_dir.glob("t[1-4].json")):
+            obj = json.loads(tj.read_text(encoding="utf-8"))
+            tnum = int(obj["test"])
+            old_ans = obj.get("answers", {}) or {}
+            key_fn = obj.get("keyImage", "")
+            key_img = book_dir / key_fn if key_fn else None
+
+            if key_img and key_img.is_file():
+                txt = _extract_key_text_from_image(key_img, dpi_scale=1.2)
+                new_ans = _parse_listening_answer_key(txt)
+                if len(new_ans) < 38:
+                    txt2 = _extract_key_text_from_image(key_img, dpi_scale=1.45)
+                    ans2 = _parse_listening_answer_key(txt2)
+                    if len(ans2) > len(new_ans):
+                        new_ans = ans2
+            elif native_doc is not None and not scanned and tnum in native_key_pages:
+                txt = _extract_key_text_two_column(native_doc[native_key_pages[tnum]], scanned=False)
+                new_ans = _parse_listening_answer_key(txt)
+            else:
+                continue
+
+            # Regression guard: only overwrite if new_ans >= old_ans
+            if len(new_ans) >= len(old_ans):
+                obj["answers"] = new_ans
+                obj["answerCount"] = len(new_ans)
+                tj.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+                print(f"  {obj['id']}: {len(old_ans)} -> {len(new_ans)}/40", flush=True)
+            else:
+                print(f"  {obj['id']}: kept {len(old_ans)}/40 (new had {len(new_ans)})", flush=True)
+    finally:
+        if native_doc is not None:
+            native_doc.close()
+
+
 def main():
     ap = argparse.ArgumentParser(description="Extract Cambridge IELTS Listening Exam pages & answer keys.")
     ap.add_argument("--cam-dir", default="/home/huy/Documents/CAM")
     ap.add_argument("--out-dir", default="/home/huy/Code/04_Personal/ielts-hub/data/ielts-pack")
     ap.add_argument("--books", nargs="+", type=int, default=[15, 16, 17, 18, 19])
+    ap.add_argument("--keys-only", action="store_true", help="Re-parse existing answer key images/pages only.")
     args = ap.parse_args()
 
     cam_dir = Path(args.cam_dir)
@@ -441,6 +555,10 @@ def main():
     t0 = time.time()
     for b in args.books:
         pdf = _find_pdf(cam_dir, b)
+        if args.keys_only:
+            print(f"Cam {b}: re-parsing answer keys (2-column)...", flush=True)
+            reparse_keys_only(b, pdf, out_root)
+            continue
         if not pdf:
             print(f"Cam {b}: PDF not found, skipping.", flush=True)
             continue

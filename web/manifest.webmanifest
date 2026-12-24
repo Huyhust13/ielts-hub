@@ -1,7 +1,7 @@
 {
   "name": "IELTS Hub",
   "short_name": "IELTS Hub",
-  "description": "Personal IELTS 6.5 prep: vocab, Cam 15-19 listening dictation, practice and speaking.",
+  "description": "Personal IELTS 6.5 prep: vocab, Cam 7-19 listening dictation, reading, writing, speaking & timed mock exams.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

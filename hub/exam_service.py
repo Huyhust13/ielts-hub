@@ -141,6 +141,28 @@ def get_attempt(conn, user_id, attempt_id):
     }
 
 
+def update_attempt_score(conn, user_id, attempt_id, raw_score, max_score, band_score, subscores, feedback):
+    """Persist recalculated score/feedback after manual self-check overrides."""
+    band = round_ielts_band(band_score) if band_score is not None else None
+    with conn:
+        cur = conn.execute(
+            """UPDATE mock_attempts
+               SET raw_score = ?, max_score = ?, band_score = ?,
+                   subscores_json = ?, feedback_json = ?
+               WHERE id = ? AND user_id = ?""",
+            (
+                float(raw_score) if raw_score is not None else None,
+                float(max_score) if max_score is not None else None,
+                band,
+                json.dumps(subscores if isinstance(subscores, dict) else {}, ensure_ascii=False),
+                json.dumps(feedback if isinstance(feedback, dict) else {}, ensure_ascii=False),
+                attempt_id,
+                user_id,
+            ),
+        )
+    return cur.rowcount == 1
+
+
 def delete_attempt(conn, user_id, attempt_id):
     with conn:
         cur = conn.execute(

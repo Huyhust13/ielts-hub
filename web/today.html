@@ -179,13 +179,19 @@
 
   <a class="card guide-link" href="/reading" style="margin-bottom:14px">
     <span class="guide-ic" aria-hidden="true">📚</span>
-    <span><b>Reading Studio (Cam 15–19 · Hold Band 7.0)</b><br><span class="muted small" id="readingCardMeta">Split-screen passages, interactive answer sheet &amp; auto-grading.</span></span>
+    <span><b>Reading Studio (Cam 16/18/19 · Hold Band 7.0)</b><br><span class="muted small" id="readingCardMeta">Split-screen passages, interactive answer sheet &amp; auto-grading.</span></span>
+    <span class="guide-arrow" aria-hidden="true">→</span>
+  </a>
+
+  <a class="card guide-link" href="/exam" style="margin-bottom:14px">
+    <span class="guide-ic" aria-hidden="true">🎯</span>
+    <span><b>CD-IELTS Mock Exam Center (All 4 Skills)</b><br><span class="muted small" id="examCardMeta">Take timed Strict Mode mocks across Listening, Reading, Writing &amp; Speaking.</span></span>
     <span class="guide-arrow" aria-hidden="true">→</span>
   </a>
 
   <a class="card guide-link" href="/guide">
     <span class="guide-ic" aria-hidden="true">📖</span>
-    <span><b>How to use IELTS Hub</b><br><span class="muted small">Daily study routine, YouTube <span style="text-decoration:underline">Shadowing Studio</span>, and AI prompts to copy.</span></span>
+    <span><b>How to use IELTS Hub</b><br><span class="muted small">Aim 6.5 daily routine, Cam 7–19 Listening/Reading/Writing/Speaking &amp; Mock Exam workflow.</span></span>
     <span class="guide-arrow" aria-hidden="true">→</span>
   </a>
 
@@ -449,11 +455,30 @@
     }).catch(function () {});
   }
 
+  function loadExamMeta() {
+    Hub.api("GET", "/api/exam/overview").then(function (ov) {
+      var el = document.getElementById("examCardMeta");
+      if (!el || !ov || !ov.readiness) return;
+      var r = ov.readiness;
+      if (r.estimatedOverall !== null && r.estimatedOverall !== undefined) {
+        var fmt = function (sk) {
+          var b = r.skills && r.skills[sk] && r.skills[sk].latestBand;
+          return sk.charAt(0).toUpperCase() + " " + (b !== null && b !== undefined ? Number(b).toFixed(1) : "—");
+        };
+        el.textContent = "Est. Overall " + Number(r.estimatedOverall).toFixed(1) + " · " +
+          fmt("listening") + " · " + fmt("reading") + " · " + fmt("writing") + " · " + fmt("speaking");
+      } else {
+        el.textContent = "Take your first timed CD-IELTS mock test (L/R/W/S) →";
+      }
+    }).catch(function () {});
+  }
+
   Hub.setupTheme();
   loadSummary().then(loadDue).catch(function (e) {
     document.getElementById("fullStreakSub").textContent = "Couldn't reach the server: " + e.message;
   });
   loadReadingMeta();
+  loadExamMeta();
   // Refresh when coming back to the tab (e.g. after studying on another device).
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") loadSummary().then(loadDue);

@@ -151,6 +151,15 @@
 .ex-err-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: var(--bg); }
 .ex-err-wrong { color: var(--danger); text-decoration: line-through; }
 .ex-err-fix { color: var(--success); font-weight: 600; }
+.ex-qrow.active-part { border-color: rgba(31,111,209,.45); }
+.ex-override-btn {
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  border-radius: 6px; padding: 3px 9px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  font-family: inherit;
+}
+.ex-override-btn:hover { border-color: var(--accent); }
+.ex-override-btn.ok { color: var(--success); border-color: var(--success); }
+.ex-override-btn.bad { color: var(--danger); border-color: var(--danger); }
 
 @media (max-width: 860px) {
   .ex-readiness { grid-template-columns: 1fr; }

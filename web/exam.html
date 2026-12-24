@@ -95,6 +95,7 @@
           <select id="exSpeakSel" class="input"></select>
         </div>
         <label class="ex-check"><input type="checkbox" id="exSpeakStrict" checked> Strict mode (no feedback until end)</label>
+        <label class="ex-check"><input type="checkbox" id="exSpeakHideText"> Hide question text (real IELTS listening)</label>
         <button class="btn primary" id="exStartSpeakBtn" type="button">Start Speaking Mock</button>
       </article>
     </section>
@@ -227,6 +228,9 @@
           <span class="muted small" id="exSpProgress">Question 1 of 4</span>
         </div>
         <div class="ex-sp-question" id="exSpQuestion">Ready to begin.</div>
+        <div>
+          <button class="btn small" id="exSpRevealQBtn" type="button" hidden>👁 Show question text</button>
+        </div>
         <div class="ex-sp-cue card" id="exSpCue" hidden>
           <div class="ex-sp-cue-topic" id="exSpCueTopic"></div>
           <div class="ex-sp-cue-body" id="exSpCueBody"></div>

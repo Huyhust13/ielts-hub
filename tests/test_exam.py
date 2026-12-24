@@ -247,3 +247,69 @@ def test_exam_routes_auth_and_full_flow(tmp_path):
     assert c.get(f"/api/exam/attempts/{aid}").status_code == 200
     assert c.delete(f"/api/exam/attempts/{aid}").status_code == 200
     assert c.get(f"/api/exam/attempts/{aid}").status_code == 404
+
+    # Manual override recalculates Listening band & persists
+    l_aid = lg["attemptId"]
+    ov_resp = c.patch(f"/api/exam/attempts/{l_aid}/override", json={"q": 31, "ok": True})
+    assert ov_resp.status_code == 200
+    ov_data = ov_resp.get_json()
+    assert ov_data["rawScore"] == 31 and ov_data["bandScore"] == 7.0
+    ov_row = [r for r in ov_data["feedback"]["results"] if r["q"] == 31][0]
+    assert ov_row["ok"] is True and ov_row["manualOverride"] is True
+
+
+def test_clean_prompt_and_cam_speaking_parser(tmp_path):
+    from hub import writing_bank
+    from hub.routes.exam import _build_speaking_mocks, _build_writing_mocks
+
+    dirty = (
+        "Test 1\nWRITING\nWRITING TASK 1\nYou should spend about 20 minutes on this task.\n\n"
+        "The graph shows internet usage.\nWrite at least 150 words.\n90 n\n|80 -\n..O..\n"
+    )
+    cleaned = writing_bank._clean_cam_prompt(dirty, is_task1=True)
+    assert cleaned.startswith("The graph shows internet usage.")
+    assert cleaned.endswith("Write at least 150 words.")
+    assert "90 n" not in cleaned
+
+    pack_dir = tmp_path / "cam_pack"
+    pack_dir.mkdir()
+    (pack_dir / "prompts.json").write_text(json.dumps({
+        "version": 1,
+        "writingTask1": [{
+            "id": "cam18_t1_t1", "book": 18, "test": 1, "camRef": "Cambridge 18 · Test 1",
+            "title": "Cam 18 · Test 1 · Task 1", "type": "Line graph",
+            "prompt": dirty, "chartFile": "cam18_t1_task1.png",
+        }],
+        "writingTask2": [{
+            "id": "cam18_t1_t2", "book": 18, "test": 1, "camRef": "Cambridge 18 · Test 1",
+            "title": "Cam 18 · Test 1 · Task 2", "type": "Opinion",
+            "prompt": "Test 1\nWRITING TASK 2\nDiscuss both views.\nWrite at least 250 words.\n123",
+        }],
+        "speaking": [{
+            "id": "cam18_t1_sp", "book": 18, "test": 1, "camRef": "Cambridge 18 · Test 1",
+            "raw": (
+                "SPEAKING\nPART 1\nEXAMPLE\nPaying bills\n"
+                "• What kinds of bills do you have to pay?\n"
+                "• Have you ever forgotten to pay a bill? [Why/Why not?]\n"
+                "PART 2\nDescribe some food or drink that you learned to prepare.\n"
+                "You should say:\nwhat food or drink you learned to prepare\n"
+                "when and where you learned to prepare this\n"
+                "and explain how you felt about learning to prepare this.\n"
+                "PART 3\nDiscussion topics:\n"
+                "• What kinds of things do young people learn to cook?\n"
+            ),
+        }],
+    }), encoding="utf-8")
+
+    w_mocks = _build_writing_mocks(str(pack_dir))
+    assert any(m["id"] == "cam18_t1" and m["hasChart"] for m in w_mocks)
+    cam_w = [m for m in w_mocks if m["id"] == "cam18_t1"][0]
+    assert "90 n" not in cam_w["task1"]["prompt"]
+    assert cam_w["task2"]["prompt"].endswith("Write at least 250 words.")
+
+    s_mocks = _build_speaking_mocks(str(pack_dir))
+    cam_s = [m for m in s_mocks if m["id"] == "cam18_t1"][0]
+    assert len(cam_s["part1"]) == 2
+    assert cam_s["part2"]["cue"].startswith("Describe some food or drink")
+    assert len(cam_s["part2"]["bullets"]) >= 2
+    assert len(cam_s["part3"]) == 1
