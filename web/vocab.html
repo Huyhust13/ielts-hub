@@ -148,6 +148,15 @@
         <thead><tr><th>Deck</th><th>New</th><th>Learn</th><th>Due</th></tr></thead>
         <tbody id="deckRows"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
       </table>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);">
+        <span class="small" style="font-weight:600;">Import <code>.apkg</code></span>
+        <input class="input" type="file" id="apkgFile" accept=".apkg" style="flex:1;min-width:190px;padding:5px 8px;font-size:0.82rem;">
+        <label class="small muted" style="display:flex;align-items:center;gap:6px;">
+          New/day
+          <input class="input" type="number" id="apkgNewPerDay" min="0" max="200" value="10" style="width:72px;padding:5px 8px;font-size:0.82rem;">
+        </label>
+        <button class="btn primary small" id="apkgImportBtn" type="button">Import .apkg</button>
+      </div>
     </div>
     <div class="card" id="starterCard">
       <div class="starter-head">
@@ -419,6 +428,42 @@
     var currentlyOpen = !$("starterBody").hidden;
     starterExpanded = !currentlyOpen;
     updateStarterVisibility();
+  });
+
+  $("apkgImportBtn").addEventListener("click", function () {
+    var fileInput = $("apkgFile");
+    var file = fileInput.files && fileInput.files[0];
+    if (!file) {
+      Hub.toast("Choose an .apkg file first.", 3000);
+      return;
+    }
+    var btn = $("apkgImportBtn");
+    btn.disabled = true;
+    btn.textContent = "Importing…";
+    var fd = new FormData();
+    fd.append("file", file);
+    fd.append("newPerDay", $("apkgNewPerDay").value || "10");
+    fetch("/api/anki/import-apkg", { method: "POST", body: fd, credentials: "same-origin" })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (!r.ok) throw new Error(data.error || ("Import failed (" + r.status + ")"));
+          return data;
+        });
+      })
+      .then(function (res) {
+        fileInput.value = "";
+        var names = (res.decks || []).map(function (d) { return d.name + " (" + d.cards + ")"; }).join(", ");
+        var msg = "Imported " + res.added + " new note" + (res.added === 1 ? "" : "s");
+        if (res.duplicate) msg += " (" + res.duplicate + " duplicate" + (res.duplicate === 1 ? "" : "s") + " skipped)";
+        if (names) msg += " → " + names;
+        Hub.toast(msg + ".", 5000);
+        return loadState().then(loadDecks);
+      })
+      .catch(function (e) { Hub.toast(e.message, 5000); })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = "Import .apkg";
+      });
   });
 
   function loadStarterDecks() {

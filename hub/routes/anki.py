@@ -1,4 +1,7 @@
 """Everything under /api/anki/: the logged-in person's decks, studying, notes, sync and AnkiWeb login."""
+import os
+import tempfile
+
 from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.exceptions import HTTPException
 
@@ -94,6 +97,33 @@ def import_starter_deck(deck_id):
     if not deck:
         return jsonify(error="No such starter deck."), 404
     result = g.anki.import_starter_deck(deck)
+    return jsonify(result), 201
+
+
+@bp.post("/import-apkg")
+def import_apkg():
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return jsonify(error="Please choose an .apkg file."), 400
+    if not upload.filename.lower().endswith(".apkg"):
+        return jsonify(error="File must have an .apkg extension."), 400
+    raw_limit = request.form.get("newPerDay", "").strip()
+    if raw_limit == "":
+        new_per_day = anki_service.STARTER_NEW_PER_DAY
+    else:
+        try:
+            new_per_day = max(0, min(int(raw_limit), 200))
+        except ValueError:
+            return jsonify(error="newPerDay must be a whole number (0–200)."), 400
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".apkg", delete=False) as tmp:
+            tmp_path = tmp.name
+            upload.save(tmp)
+        result = g.anki.import_apkg(tmp_path, new_per_day=new_per_day)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
     return jsonify(result), 201
 
 

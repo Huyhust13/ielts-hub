@@ -19,9 +19,14 @@ import os
 import re
 import threading
 import time
+import zipfile
 
 import anki.lang
-from anki.collection import Collection  # must come first: anki.cards imports it circularly
+from anki.collection import (  # must come first: anki.cards imports it circularly
+    Collection,
+    ImportAnkiPackageOptions,
+    ImportAnkiPackageRequest,
+)
 from anki.cards import Card
 from anki.scheduler_pb2 import CardAnswer, SchedulingStates
 from anki.sound import SoundOrVideoTag, TTSTag
@@ -506,6 +511,60 @@ class AnkiService:
         deck_dict = self.col.decks.get(deck_id)
         if deck_dict:
             self.col.decks.set_config_id_for_deck_dict(deck_dict, conf_id)
+
+    def _ensure_deck_new_limit(self, deck_id, new_per_day):
+        limit = max(0, min(int(new_per_day), 200))
+        if limit == STARTER_NEW_PER_DAY:
+            return self._ensure_starter_deck_config(deck_id)
+        conf_name = f"IELTS Hub ({limit}/day)"
+        conf_id = None
+        for cfg in self.col.decks.all_config():
+            if cfg.get("name") == conf_name:
+                conf_id = cfg["id"]
+                break
+        if conf_id is None:
+            conf_id = self.col.decks.add_config_returning_id(conf_name)
+            cfg = self.col.decks.get_config(conf_id)
+            cfg["new"]["perDay"] = limit
+            self.col.decks.update_config(cfg)
+        deck_dict = self.col.decks.get(deck_id)
+        if deck_dict:
+            self.col.decks.set_config_id_for_deck_dict(deck_dict, conf_id)
+
+    def import_apkg(self, apkg_path, new_per_day=STARTER_NEW_PER_DAY):
+        """Import an Anki .apkg package into this collection."""
+        if not apkg_path or not os.path.isfile(apkg_path) or not zipfile.is_zipfile(apkg_path):
+            raise AnkiError("Invalid .apkg file.")
+        with self.lock:
+            before = {d.id for d in self.col.decks.all_names_and_ids()}
+            try:
+                req = ImportAnkiPackageRequest(
+                    package_path=os.path.abspath(apkg_path),
+                    options=ImportAnkiPackageOptions(with_scheduling=False, with_deck_configs=False),
+                )
+                out = self.col.import_anki_package(req)
+            except Exception as e:
+                raise AnkiError(f"Import failed: {e}") from e
+            new_decks = [d for d in self.col.decks.all_names_and_ids() if d.id not in before]
+            if new_per_day is not None:
+                for d in new_decks:
+                    self._ensure_deck_new_limit(d.id, new_per_day)
+            added = len(out.log.new)
+            updated = len(out.log.updated)
+            duplicate = len(out.log.duplicate)
+            found = int(out.log.found_notes)
+            if (added or updated) and self.auth():
+                self.request_sync_soon()
+            return {
+                "added": added,
+                "updated": updated,
+                "duplicate": duplicate,
+                "found": found,
+                "decks": [
+                    {"id": d.id, "name": d.name, "cards": len(self.col.decks.cids(d.id, children=False))}
+                    for d in new_decks
+                ],
+            }
 
     def _existing_first_fields(self, deck_name):
         escaped = deck_name.replace('"', '\\"')

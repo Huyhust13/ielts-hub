@@ -55,7 +55,7 @@ class Config:
         self.SESSION_COOKIE_SAMESITE = "Lax"
         self.SESSION_COOKIE_SECURE = self.PUBLIC_URL.startswith("https://")
         self.PERMANENT_SESSION_LIFETIME = 90 * 24 * 3600   # stay logged in for 90 days
-        self.MAX_CONTENT_LENGTH = 12 * 1024 * 1024  # 12 MB for Part 2 speaking audio uploads
+        self.MAX_CONTENT_LENGTH = 50 * 1024 * 1024  # 50 MB for Part 2 audio and .apkg imports
 
         # Phase 2: AI Speaking Coach (optional free-tier keys; offline mode works without them)
         self.TTS_CACHE_DIR = os.path.join(data_dir, "tts-cache")

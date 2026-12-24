@@ -9,6 +9,8 @@
   python -m hub import-from-hub --source-db PATH --username USERNAME
         [--source-data-dir PATH] [--copy-keys]
                                         copy a user, streak history, Anki, Telegram/push keys from English Hub
+  python -m hub import-apkg --username USERNAME --apkg PATH [--new-per-day N]
+                                        import an Anki .apkg deck directly into a user's collection
 """
 import argparse
 import getpass
@@ -297,6 +299,35 @@ def import_from_hub(config, source_db, username, source_data_dir=None, copy_keys
         dst.close()
 
 
+def import_apkg_cli(config, username, apkg_path, new_per_day=10):
+    """Import an .apkg file directly into a user's Anki collection."""
+    from .anki_pool import AccountStore
+    from .anki_service import AnkiService
+
+    if not os.path.isfile(apkg_path):
+        sys.exit(f".apkg file not found: {apkg_path}")
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    db.migrate(config.DATABASE)
+    conn = db.connect(config.DATABASE)
+    try:
+        user = users.find_by_username(conn, username)
+        if user is None:
+            sys.exit(f"No user {username!r}.")
+        anki_dir = os.path.join(config.USERS_DIR, str(user["id"]), "anki")
+        svc = AnkiService(anki_dir, AccountStore(config.DATABASE, user["id"]))
+        try:
+            res = svc.import_apkg(apkg_path, new_per_day=new_per_day)
+        finally:
+            svc.close()
+    finally:
+        conn.close()
+    print(f"Imported into {username!r}: added={res['added']} updated={res['updated']} "
+          f"duplicate={res['duplicate']} found={res['found']}")
+    for d in res["decks"]:
+        print(f"  Deck: {d['name']} ({d['cards']} cards, {max(0, min(int(new_per_day), 200))} new/day)")
+    return res
+
+
 def load_env_file(path=os.path.expanduser("~/.config/ielts-hub/hub.env")):
     """Read the service's settings file, so CLI commands use the same database and URL.
 
@@ -348,6 +379,10 @@ def main(argv=None):
     p.add_argument("--username", required=True)
     p.add_argument("--source-data-dir")
     p.add_argument("--copy-keys", action="store_true")
+    p = sub.add_parser("import-apkg")
+    p.add_argument("--username", required=True)
+    p.add_argument("--apkg", required=True)
+    p.add_argument("--new-per-day", type=int, default=10)
     args = parser.parse_args(argv)
 
     if args.cmd in (None, "serve"):
@@ -363,6 +398,8 @@ def main(argv=None):
         import_legacy(config, args.username, args.shadowing_db, args.anki_dir, args.ankiweb_json, args.telegram_env)
     elif args.cmd == "import-from-hub":
         import_from_hub(config, args.source_db, args.username, args.source_data_dir, args.copy_keys)
+    elif args.cmd == "import-apkg":
+        import_apkg_cli(config, args.username, args.apkg, args.new_per_day)
 
 
 if __name__ == "__main__":
