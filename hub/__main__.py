@@ -300,15 +300,26 @@ def import_from_hub(config, source_db, username, source_data_dir=None, copy_keys
 def load_env_file(path=os.path.expanduser("~/.config/ielts-hub/hub.env")):
     """Read the service's settings file, so CLI commands use the same database and URL.
 
+    Accepts both `KEY=value` (systemd EnvironmentFile style) and `export KEY="value"`.
     Variables already set in the environment win.
     """
     try:
         with open(path) as f:
             for line in f:
                 line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    key, value = line.split("=", 1)
-                    os.environ.setdefault(key.strip(), value.strip())
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                if key.startswith("export "):
+                    key = key[7:].strip()
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                    value = value[1:-1]
+                elif " #" in value:
+                    value = value.split(" #", 1)[0].rstrip()
+                if key:
+                    os.environ.setdefault(key, value)
     except FileNotFoundError:
         pass
 

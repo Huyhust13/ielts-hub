@@ -199,3 +199,26 @@ def test_speaking_sessions_update_streak_without_breaking_past(tmp_path):
     assert after["speaking"][today] == 1
     assert after["streak"]["perHabit"]["speaking"] == 1
     assert after["streak"]["current"] == 2
+
+
+def test_load_env_file_supports_export_and_quotes(tmp_path, monkeypatch):
+    from hub.__main__ import load_env_file
+    env_file = tmp_path / "hub.env"
+    env_file.write_text(
+        '# comment\n'
+        'export TEST_GEM_KEY="abc-123"\n'
+        "TEST_GROQ_KEY='xyz-456'\n"
+        'TEST_PLAIN_KEY=plain-val # inline comment\n'
+        'TEST_PRESET_KEY=should-not-win\n',
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("TEST_GEM_KEY", raising=False)
+    monkeypatch.delenv("TEST_GROQ_KEY", raising=False)
+    monkeypatch.delenv("TEST_PLAIN_KEY", raising=False)
+    monkeypatch.setenv("TEST_PRESET_KEY", "already-set")
+    load_env_file(str(env_file))
+    import os
+    assert os.environ["TEST_GEM_KEY"] == "abc-123"
+    assert os.environ["TEST_GROQ_KEY"] == "xyz-456"
+    assert os.environ["TEST_PLAIN_KEY"] == "plain-val"
+    assert os.environ["TEST_PRESET_KEY"] == "already-set"
