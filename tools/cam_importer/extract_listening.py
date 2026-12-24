@@ -255,18 +255,36 @@ def extract_book(book: int, pdf_path: Path, out_root: Path) -> dict:
 
     headers = _scan_headers(doc, scanned)
 
-    part_starts: list[tuple[int, int]] = []    # (page_idx, part_num 1..4)
+    part_starts: list[tuple[int, int, int | None]] = []  # (page_idx, part_num 1..4, explicit_test_num)
     rp1_starts: list[int] = []
     listening_keys: dict[int, int] = {}        # test_num -> page_idx
     reading_keys: dict[int, int] = {}          # test_num -> page_idx
+    in_back_matter = False
+
+    def _explicit_test_num(compact: str) -> int | None:
+        m = re.search(r"[LTFS]EST([1-4])", compact)
+        return int(m.group(1)) if m else None
 
     for h in headers:
         idx, c = h["page_idx"], h["compact"]
-        if idx < 5:
+
+        # Skip TOC / cover / introduction pages (even if idx == 0..4, do NOT skip real Test 1 pages!)
+        if ("CONTENTS" in c or "INTRODUCTION" in c) and "QUESTIONS1-10" not in c and "QUESTIONS1-" not in c:
             continue
 
-        # Answer key pages (usually near back of book, after page 100)
-        if idx >= max(80, n // 2) and ("ANSWERKEY" in c or ("TEST" in c and "PART1" in c and "QUESTIONS1-10" in c and "AUDIOSCRIPT" not in c)):
+        # Detect back-matter (Audioscripts / Answer Keys) instead of hard-cutting at 78%
+        if idx >= n // 2 and (
+            "AUDIOSCRIPT" in c
+            or "LISTENINGANDREADINGANSWERKEYS" in c
+            or ("ANSWERKEY" in c and "READINGPASSAGE" not in c)
+        ):
+            in_back_matter = True
+
+        # Answer key pages (usually near back of book)
+        if idx >= n // 2 and (
+            "ANSWERKEY" in c
+            or (in_back_matter and "TEST" in c and "PART1" in c and "QUESTIONS1-10" in c and "AUDIOSCRIPT" not in c)
+        ):
             m_t = re.search(r"TEST([1-4])", c)
             if m_t:
                 tnum = int(m_t.group(1))
@@ -285,14 +303,13 @@ def extract_book(book: int, pdf_path: Path, out_root: Path) -> dict:
             continue
 
         # Also catch Reading Answer Key pages cleanly so we can use p - 1 fallback
-        if idx >= max(80, n // 2) and "READINGPASSAGE1" in c and ("QUESTIONS1-13" in c or "ANSWER" in c):
+        if idx >= n // 2 and "READINGPASSAGE1" in c and ("QUESTIONS1-13" in c or "ANSWER" in c) and in_back_matter:
             m_t = re.search(r"TEST([1-4])", c)
             if m_t:
                 reading_keys.setdefault(int(m_t.group(1)), idx)
             continue
 
-        # Skip audioscript / answer key area for test question pages
-        if idx >= int(n * 0.78):
+        if in_back_matter:
             continue
 
         # Reading Passage 1 marks the end of Listening Part 4
@@ -301,24 +318,27 @@ def extract_book(book: int, pdf_path: Path, out_root: Path) -> dict:
                 rp1_starts.append(idx)
             continue
 
+        # Skip Speaking pages so Speaking PART 1 never matches
+        if "SPEAKING" in c and "QUESTIONS1-" not in c and "QUESTIONS11" not in c:
+            continue
+
         # Detect Listening Part 1..4 / Section 1..4
         if (("PART1" in c or "SECTION1" in c) and ("QUESTIONS1-10" in c or "QUESTIONS1-" in c or "LISTENING" in c)):
             if not part_starts or idx - part_starts[-1][0] >= 1:
-                if "PART1" in c or "SECTION1" in c:
-                    if not ("PART2" in c or "PART3" in c or "PART4" in c):
-                        part_starts.append((idx, 1))
-                        continue
+                if not ("PART2" in c or "PART3" in c or "PART4" in c):
+                    part_starts.append((idx, 1, _explicit_test_num(c)))
+                    continue
         if (("PART2" in c or "SECTION2" in c) and ("QUESTIONS11" in c or "LISTENING" in c)):
             if not part_starts or idx - part_starts[-1][0] >= 1:
-                part_starts.append((idx, 2))
+                part_starts.append((idx, 2, _explicit_test_num(c)))
                 continue
         if (("PART3" in c or "SECTION3" in c) and ("QUESTIONS21" in c or "LISTENING" in c)):
             if not part_starts or idx - part_starts[-1][0] >= 1:
-                part_starts.append((idx, 3))
+                part_starts.append((idx, 3, _explicit_test_num(c)))
                 continue
         if (("PART4" in c or "SECTION4" in c) and ("QUESTIONS31" in c or "LISTENING" in c)):
             if not part_starts or idx - part_starts[-1][0] >= 1:
-                part_starts.append((idx, 4))
+                part_starts.append((idx, 4, _explicit_test_num(c)))
                 continue
 
     # Fallback: if Reading key page exists for test t and Listening key missing, check p - 1
@@ -326,17 +346,18 @@ def extract_book(book: int, pdf_path: Path, out_root: Path) -> dict:
         if tnum not in listening_keys and r_idx > 0:
             listening_keys[tnum] = r_idx - 1
 
-    # Group sequential P1 -> P2 -> P3 -> P4 starts into Tests 1..4
+    # Group P1 -> P2 -> P3 -> P4 using EXPLICIT printed Test 1..4 number whenever available
     tests_found: dict[int, dict[int, int]] = {}
     cur_test = 0
-    for p_idx, part_num in part_starts:
+    for p_idx, part_num, exp_t in part_starts:
         if part_num == 1:
-            if cur_test >= 4:
+            t_slot = exp_t if exp_t is not None else (cur_test + 1)
+            if not (1 <= t_slot <= 4):
                 continue
-            # avoid duplicate P1 within 6 pages
-            if cur_test >= 1 and 1 in tests_found.get(cur_test, {}) and p_idx - tests_found[cur_test][1] < 6:
+            # avoid duplicate P1 within 6 pages for same test slot
+            if t_slot in tests_found and 1 in tests_found[t_slot] and p_idx - tests_found[t_slot][1] < 6:
                 continue
-            cur_test += 1
+            cur_test = t_slot
             tests_found[cur_test] = {1: p_idx}
         elif cur_test >= 1:
             tests_found[cur_test].setdefault(part_num, p_idx)
