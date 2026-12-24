@@ -324,6 +324,54 @@ class AnkiService:
             days[day] = days.get(day, 0) + 1
         return days
 
+    def today_words(self, tz, limit=6):
+        """Return up to `limit` vocab words reviewed today (topped up with recent notes)."""
+        today_iso = datetime.datetime.now(tz).date().isoformat()
+        with self.lock:
+            rows = self.col.db.all(
+                "SELECT r.id, n.flds FROM revlog r"
+                " JOIN cards c ON c.id = r.cid"
+                " JOIN notes n ON n.id = c.nid"
+                " WHERE r.ease > 0 ORDER BY r.id DESC LIMIT 200"
+            )
+            results = []
+            seen = set()
+
+            def _clean_field(raw):
+                s = re.sub(r"\[sound:[^\]]+\]", "", raw or "")
+                s = re.sub(r"\{\{[^}]+\}\}", "", s)
+                s = strip_html(s)
+                return " ".join(s.split()).strip()
+
+            def _push(flds, source):
+                parts = (flds or "").split("\x1f")
+                word = _clean_field(parts[0])[:80] if parts else ""
+                if not word or len(word) > 60 or word.lower() in seen:
+                    return
+                meaning = ""
+                for candidate in parts[1:4]:
+                    c_txt = _clean_field(candidate)
+                    if c_txt and not c_txt.startswith("/"):
+                        meaning = c_txt[:120]
+                        break
+                seen.add(word.lower())
+                results.append({"word": word, "meaning": meaning, "source": source})
+
+            for ms, flds in rows:
+                if len(results) >= limit:
+                    break
+                if datetime.datetime.fromtimestamp(ms / 1000, tz).date().isoformat() == today_iso:
+                    _push(flds, "today")
+
+            if len(results) < limit:
+                recent_rows = self.col.db.all("SELECT flds FROM notes ORDER BY mod DESC LIMIT 40")
+                for (flds,) in recent_rows:
+                    if len(results) >= limit:
+                        break
+                    _push(flds, "recent")
+
+            return results
+
     # -- studying --
 
     def _top_card(self, deck_id):

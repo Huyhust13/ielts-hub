@@ -21,7 +21,8 @@ PRIVATE_PAGES = {"/": "today.html", "/today": "today.html", "/vocab": "vocab.htm
 STATIC = {"app.css", "app.js", "editor.css", "editor.js",
           "shadowing-studio.css", "shadowing-studio.js",
           "dictation-studio.css", "dictation-studio.js",
-          "speaking-studio.css", "speaking-studio.js"}
+          "speaking-studio.css", "speaking-studio.js",
+          "practice-studio.css", "practice-studio.js"}
 ICONS = {"icon.svg", "icon-32.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"}
 
 

@@ -490,3 +490,238 @@ def evaluate_turn(
     result["fluency"] = fluency
     result["provider"] = f"{stt_provider}+{used_provider}" if stt_provider else used_provider
     return result
+
+
+# ---- Phase 3: Text evaluators (Write-to-Speak, Writing 6.0-6.5, Vocab) --------
+
+def _extract_raw_json(raw_text):
+    text = str(raw_text or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", text, re.DOTALL)
+        if not m:
+            raise AIProviderError("AI did not return valid JSON.")
+        obj = json.loads(m.group(0))
+    if not isinstance(obj, dict):
+        raise AIProviderError("AI JSON root is not an object.")
+    return obj
+
+
+def _call_text_json(config, prompt, system_msg="You are a practical IELTS coach. Return only valid JSON."):
+    """Call Gemini -> Groq LLM -> Ollama fallback for text-only JSON tasks."""
+    status = provider_status(config)
+    if not status["configured"]:
+        raise AIConfigError(
+            "No AI provider configured yet. Add GEMINI_API_KEY and/or GROQ_API_KEY (free tier) to hub.env."
+        )
+    gemini_key = config.get("GEMINI_API_KEY", "")
+    groq_key = config.get("GROQ_API_KEY", "")
+    ollama_url = config.get("OLLAMA_URL", "")
+    errors = []
+
+    if gemini_key:
+        model = config.get("GEMINI_MODEL", "gemini-2.5-flash")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+        payload = {
+            "contents": [{"parts": [{"text": system_msg + "\n\n" + prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.35},
+        }
+        try:
+            resp = _http_json(url, payload)
+            raw = resp["candidates"][0]["content"]["parts"][0]["text"]
+            return _extract_raw_json(raw), "gemini"
+        except (AIProviderError, KeyError, IndexError, TypeError) as e:
+            errors.append(f"Gemini: {e}")
+
+    if groq_key:
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        payload = {
+            "model": config.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile"),
+            "messages": [{"role": "system", "content": system_msg}, {"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.35,
+        }
+        try:
+            resp = _http_json(url, payload, headers={"Authorization": f"Bearer {groq_key}"})
+            raw = resp["choices"][0]["message"]["content"]
+            return _extract_raw_json(raw), "groq-llm"
+        except (AIProviderError, KeyError, IndexError, TypeError) as e:
+            errors.append(f"Groq: {e}")
+
+    if ollama_url:
+        url = f"{ollama_url.rstrip('/')}/api/chat"
+        payload = {
+            "model": config.get("OLLAMA_MODEL", "qwen2.5:7b"),
+            "messages": [{"role": "system", "content": system_msg}, {"role": "user", "content": prompt}],
+            "format": "json",
+            "stream": False,
+        }
+        try:
+            resp = _http_json(url, payload, timeout=60)
+            raw = resp["message"]["content"]
+            return _extract_raw_json(raw), "ollama"
+        except (AIProviderError, KeyError, TypeError) as e:
+            errors.append(f"Ollama: {e}")
+
+    raise AIProviderError("All configured AI providers failed: " + "; ".join(errors))
+
+
+def _normalize_errors(raw_list):
+    out = []
+    if isinstance(raw_list, list):
+        for e in raw_list[:15]:
+            if not isinstance(e, dict):
+                continue
+            wrong = str(e.get("wrong") or "").strip()
+            fix = str(e.get("fix") or "").strip()
+            if wrong and fix:
+                out.append({
+                    "wrong": wrong[:300],
+                    "fix": fix[:300],
+                    "tense": str(e.get("tense") or e.get("category") or "Grammar")[:60],
+                    "noteVi": str(e.get("noteVi") or "")[:400],
+                })
+    return out
+
+
+def _safe_band(val):
+    try:
+        f = float(val)
+        return round(max(1.0, min(9.0, f)) * 2) / 2
+    except (TypeError, ValueError):
+        return None
+
+
+def evaluate_write_to_speak(config, question, draft, target_tense=""):
+    """Correct a written speaking draft using Simple & Fluent 6.0-6.5 rules + extract 3-4 cue bullets."""
+    tense_hint = f"\nTarget tense: {target_tense}" if target_tense else ""
+    prompt = f"""Help a Vietnamese IELTS learner (current Speaking 5.5 -> target 6.0-6.5) turn a written draft into a smooth spoken answer.
+STRICT RULES:
+1. Keep the learner's own idea and everyday B1-B2 vocabulary. Do NOT use fancy C1/C2 words or rare idioms.
+2. Focus on basic tense accuracy, subject-verb agreement, articles, and simple connectors (actually, because of that, for example, so).
+3. Extract 3 to 4 SHORT keyword cue-card bullets (max 6 words each) so the learner can speak WITHOUT reading full sentences.
+4. Write explanations in concise Vietnamese.
+
+Speaking question: "{question}"{tense_hint}
+Learner's written draft: \"\"\"{draft}\"\"\"
+
+Return ONLY valid JSON:
+{{
+  "correctedText": "simple, natural spoken Band 6.5 version keeping the learner's idea",
+  "tenseErrors": [
+    {{"wrong": "...", "fix": "...", "tense": "Past Simple / Article / S-V...", "noteVi": "..."}}
+  ],
+  "cueBullets": ["keyword 1", "keyword 2", "keyword 3"],
+  "speakingTipVi": "1 short delivery/tense tip in Vietnamese"
+}}"""
+    obj, provider = _call_text_json(config, prompt)
+    raw_bullets = obj.get("cueBullets")
+    bullets = [str(b).strip()[:80] for b in (raw_bullets or [])[:5] if str(b).strip()]
+    return {
+        "correctedText": str(obj.get("correctedText") or draft).strip(),
+        "tenseErrors": _normalize_errors(obj.get("tenseErrors")),
+        "cueBullets": bullets,
+        "speakingTipVi": str(obj.get("speakingTipVi") or "").strip(),
+        "provider": provider,
+    }
+
+
+def evaluate_writing_essay(config, task_type, prompt_text, essay_text):
+    """Evaluate IELTS Writing Task 1 or Task 2 with focus on reliably holding Band 6.0-6.5."""
+    clean_essay = str(essay_text or "").strip()
+    word_count = len(re.findall(r"[A-Za-z0-9'-]+", clean_essay))
+    is_t1 = str(task_type or "task2").lower() == "task1"
+    min_words = 150 if is_t1 else 250
+    label = "Task 1 (Report/Letter)" if is_t1 else "Task 2 (Essay)"
+
+    prompt = f"""You are a practical IELTS Writing examiner helping a Vietnamese learner reliably hold Band 6.0-6.5 (avoid dropping below 6.0).
+Task: {label} (minimum {min_words} words, actual word count: {word_count}).
+Prompt: "{prompt_text}"
+Learner essay: \"\"\"{clean_essay}\"\"\"
+
+Focus specifically on risks that drop an essay below Band 6.0:
+- Task 1: missing clear overview, under 150 words, copying prompt verbatim, inaccurate trend verbs/tenses.
+- Task 2: answering only one part of the question, under 250 words, unclear position, messy paragraphing, frequent basic grammar/tense mistakes.
+Keep `upgradedParagraph` clear, natural Band 6.5-7.0 (NOT overly pretentious C2 prose). Explanations in concise Vietnamese.
+
+Return ONLY valid JSON:
+{{
+  "bandEstimate": {{"taTr": 6.0, "cc": 6.0, "lr": 6.0, "gra": 5.5, "overall": 6.0}},
+  "warningsVi": ["specific Band <6.0 risks, or empty array if none"],
+  "strengthsVi": ["1-2 things done well"],
+  "grammarErrors": [
+    {{"wrong": "...", "fix": "...", "tense": "Tense / S-V / Article / Preposition", "noteVi": "..."}}
+  ],
+  "upgradedParagraph": "improved rewrite of the weakest paragraph at clean Band 6.5",
+  "nextStepVi": "1 concrete action for the next essay"
+}}"""
+    obj, provider = _call_text_json(config, prompt)
+    b = obj.get("bandEstimate") if isinstance(obj.get("bandEstimate"), dict) else {}
+    warnings = [str(w).strip()[:300] for w in (obj.get("warningsVi") or [])[:6] if str(w).strip()]
+    if word_count < min_words:
+        warnings.insert(0, f"Bài viết chỉ có {word_count} từ (dưới mức tối thiểu {min_words} từ — dễ bị trừ điểm TA/TR).")
+    strengths = [str(s).strip()[:300] for s in (obj.get("strengthsVi") or [])[:5] if str(s).strip()]
+    return {
+        "wordCount": word_count,
+        "minWords": min_words,
+        "taskType": "task1" if is_t1 else "task2",
+        "bandEstimate": {
+            "taTr": _safe_band(b.get("taTr")),
+            "cc": _safe_band(b.get("cc")),
+            "lr": _safe_band(b.get("lr")),
+            "gra": _safe_band(b.get("gra")),
+            "overall": _safe_band(b.get("overall")),
+        },
+        "warningsVi": warnings,
+        "strengthsVi": strengths,
+        "grammarErrors": _normalize_errors(obj.get("grammarErrors")),
+        "upgradedParagraph": str(obj.get("upgradedParagraph") or "").strip(),
+        "nextStepVi": str(obj.get("nextStepVi") or "").strip(),
+        "provider": provider,
+    }
+
+
+def evaluate_vocab_sentences(config, words, sentences_text):
+    """Check learner sentences that use today's Anki vocabulary words."""
+    word_list = [str(w).strip()[:60] for w in (words or []) if str(w).strip()][:10]
+    prompt = f"""Check a Vietnamese IELTS learner's practice sentences using target vocabulary words.
+Target words: {", ".join(word_list)}
+Learner sentences:
+\"\"\"{sentences_text}\"\"\"
+
+Check: (1) correct collocation/meaning of each target word, (2) basic tense & grammar accuracy. Keep corrections simple (Band 6.0-6.5). Explanations in concise Vietnamese.
+
+Return ONLY valid JSON:
+{{
+  "items": [
+    {{"sentence": "original sentence", "ok": true, "fix": "corrected natural simple sentence", "noteVi": "short feedback in Vietnamese"}}
+  ],
+  "grammarErrors": [
+    {{"wrong": "...", "fix": "...", "tense": "Tense / Collocation / Article", "noteVi": "..."}}
+  ],
+  "summaryVi": "1-2 sentence encouraging summary in Vietnamese"
+}}"""
+    obj, provider = _call_text_json(config, prompt)
+    items = []
+    for it in (obj.get("items") or [])[:12]:
+        if not isinstance(it, dict):
+            continue
+        sent = str(it.get("sentence") or "").strip()
+        if not sent:
+            continue
+        items.append({
+            "sentence": sent[:400],
+            "ok": bool(it.get("ok")),
+            "fix": str(it.get("fix") or "").strip()[:400],
+            "noteVi": str(it.get("noteVi") or "").strip()[:400],
+        })
+    return {
+        "items": items,
+        "grammarErrors": _normalize_errors(obj.get("grammarErrors")),
+        "summaryVi": str(obj.get("summaryVi") or "").strip(),
+        "provider": provider,
+    }

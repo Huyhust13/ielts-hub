@@ -17,6 +17,7 @@
     part: "part1",            // part1 | part2 | part3 (mock mode)
     promptIdx: 0,
     customQuestion: "",
+    customBullets: null,
     respeakTarget: "",
     autoPlay: false,
     // Recording
@@ -70,7 +71,15 @@
 
   function currentPromptInfo() {
     if (state.customQuestion) {
-      return { q: state.customQuestion, targetTense: "", hint: "Follow-up from examiner", bullets: null, partLabel: "" };
+      return {
+        q: state.customQuestion,
+        targetTense: "",
+        hint: state.customBullets && state.customBullets.length
+          ? "Speak from your bullet keywords below without reading your draft."
+          : "Follow-up from examiner",
+        bullets: state.customBullets && state.customBullets.length ? state.customBullets : null,
+        partLabel: ""
+      };
     }
     var t = activeTopic();
     if (!t) return { q: "Pick a topic on the left to start.", targetTense: "", hint: "", bullets: null, partLabel: "" };
@@ -747,6 +756,7 @@
     $("spAutoPlay").addEventListener("change", function (e) { state.autoPlay = !!e.target.checked; });
     $("spNextPromptBtn").addEventListener("click", function () {
       state.customQuestion = "";
+      state.customBullets = null;
       state.respeakTarget = "";
       state.promptIdx += 1;
       renderPrompt();
@@ -784,6 +794,7 @@
     $("spUseFollowUpBtn").addEventListener("click", function () {
       if (!state.lastResult || !state.lastResult.examinerReply) return;
       state.customQuestion = state.lastResult.examinerReply;
+      state.customBullets = null;
       renderPrompt();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
@@ -802,6 +813,14 @@
   function init() {
     Hub.setupTheme();
     bindEvents();
+    var handoff = null;
+    try {
+      var raw = sessionStorage.getItem("ielts-hub-speak-handoff");
+      if (raw) {
+        handoff = JSON.parse(raw);
+        sessionStorage.removeItem("ielts-hub-speak-handoff");
+      }
+    } catch (e) {}
     Promise.all([
       api("GET", "/api/speaking/status"),
       api("GET", "/api/speaking/bank")
@@ -810,6 +829,11 @@
       state.bank = res[1];
       renderStatus();
       renderTopics();
+      if (handoff && handoff.question) {
+        state.customQuestion = handoff.question;
+        state.customBullets = Array.isArray(handoff.bullets) ? handoff.bullets : null;
+        toast("Loaded from Write-to-Speak! Speak from the bullets.");
+      }
       renderPrompt();
     }).catch(function (e) {
       toast("Failed to load Speaking Coach: " + e.message, 4000);

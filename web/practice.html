@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Practice · English Hub</title>
+<title>Practice Studio · IELTS Hub</title>
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/editor.css">
+<link rel="stylesheet" href="/static/practice-studio.css">
 <style>
   .practice-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
   .practice-main, .practice-side { min-width: 0; }
@@ -51,8 +52,8 @@
 
   <header class="page-head">
     <div>
-      <h1>Sentence practice</h1>
-      <p>Practise writing and saying English sentences with an AI tutor, then keep your notes here. <a href="/guide#practice">How?</a></p>
+      <h1>Practice Studio</h1>
+      <p>Writing ↔ Speaking bridge, Anki sentence practice, Reading 7.0 tracker &amp; unified Mistake Log.</p>
     </div>
     <button class="theme-btn" id="themeToggle" type="button">Dark</button>
   </header>
@@ -76,13 +77,129 @@
       </section>
 
       <section class="card">
-        <h2>Coming here <span class="badge">placeholder</span></h2>
-        <p class="muted small" style="margin-top:-4px">For now, practise in your AI chat of choice (the <a href="/guide#practice">guide</a> has prompts to copy) and log it above. These modes will live on this page once the AI is connected:</p>
-        <div class="coming">
-          <div class="mode"><h3>Correct my sentence</h3><p>Corrected version, why, and a more natural, band-7 way to say it.</p></div>
-          <div class="mode"><h3>Reflex drill</h3><p>The tutor asks an IELTS Part 1–3 question; answer quickly, get feedback.</p></div>
-          <div class="mode"><h3>Use today's words</h3><p>Build sentences with words from today's Anki reviews.</p></div>
-          <div class="mode"><h3>Mistake log</h3><p>Your recurring errors (articles, tenses, prepositions…) over time.</p></div>
+        <div class="ps-tabs">
+          <button class="ps-tab active" type="button" data-ps-tab="w2s">1 · Write-to-Speak</button>
+          <button class="ps-tab" type="button" data-ps-tab="writing">2 · Writing T1 / T2</button>
+          <button class="ps-tab" type="button" data-ps-tab="words">3 · Today's Anki Words</button>
+          <button class="ps-tab" type="button" data-ps-tab="reading">4 · Reading 7.0</button>
+          <button class="ps-tab" type="button" data-ps-tab="mistakes">5 · Mistake Log</button>
+        </div>
+        <div class="ps-warn" id="psAiHint" hidden>
+          AI evaluation needs <code>GEMINI_API_KEY</code> and/or <code>GROQ_API_KEY</code> (both free tier) in <code>hub.env</code>. You can still browse Cam prompts &amp; charts, use timers/word-counter, log Reading 7.0 scores, and jump to <code>/speaking</code> offline!
+        </div>
+
+        <!-- Tab 1: Write-to-Speak -->
+        <div class="ps-pane" id="psPane-w2s">
+          <div class="ps-row">
+            <select class="ps-select" id="psW2SPicker" aria-label="Pick a speaking question"></select>
+          </div>
+          <input class="ps-input-sm" id="psW2SQuestion" style="width:100%;margin-bottom:10px" placeholder="Or type any Speaking question…">
+          <textarea class="ps-textarea" id="psW2SDraft" placeholder="Write a simple draft answer first (don't worry about fancy words — focus on clear ideas & basic tenses)…"></textarea>
+          <div class="ps-row" style="margin-top:10px">
+            <button class="btn primary small" id="psW2SRun" type="button">Check Tenses &amp; Make Cue Bullets</button>
+            <button class="btn success small" id="psW2SSpeakBtn" type="button">🎙 Speak this now →</button>
+          </div>
+          <div class="ps-result" id="psW2SResult" hidden>
+            <div class="ps-label">Basic Tense &amp; Grammar Fixes</div>
+            <div id="psW2SErrors"></div>
+            <div class="ps-label">Simple Band 6.5 Spoken Version</div>
+            <div class="ps-rewrite" id="psW2SCorrected"></div>
+            <div class="ps-label">Cue Card Bullets (Speak from these — don't read!)</div>
+            <ul class="ps-bullets" id="psW2SBullets"></ul>
+            <p class="muted small" id="psW2STip" style="margin:4px 0 10px"></p>
+            <div class="ps-row" style="margin-bottom:0">
+              <button class="btn small" id="psW2SSaveNote" type="button">Append to Today's Note</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Writing Task 1 & 2 -->
+        <div class="ps-pane" id="psPane-writing" hidden>
+          <div class="ps-row">
+            <button class="ps-tab active" type="button" data-w-task="task2">Task 2 (250+ · 40m)</button>
+            <button class="ps-tab" type="button" data-w-task="task1">Task 1 (150+ · 20m)</button>
+            <select class="ps-select" id="psWritingPicker" aria-label="Choose a writing prompt"></select>
+          </div>
+          <img class="ps-chart-img" id="psWritingChart" alt="Task 1 chart" hidden>
+          <div class="ps-prompt-card" id="psWritingPrompt"></div>
+          <ul class="ps-checklist" id="psWritingChecklist"></ul>
+          <div class="ps-row">
+            <span class="mono small" id="psTimerClock" style="font-weight:700">40:00</span>
+            <button class="btn small" id="psTimerToggle" type="button">Start timer</button>
+            <button class="btn small" id="psTimerReset" type="button">Reset</button>
+            <span style="flex:1"></span>
+            <span class="ps-wc-low mono small" id="psWordCount">0 / 250+ words</span>
+          </div>
+          <textarea class="ps-textarea essay" id="psEssay" placeholder="Write your essay here…"></textarea>
+          <div class="ps-row" style="margin-top:10px">
+            <button class="btn primary small" id="psWritingRun" type="button">Evaluate (Hold 6.0–6.5)</button>
+          </div>
+          <div class="ps-result" id="psWritingResult" hidden>
+            <div class="ps-pills" id="psWritingBands"></div>
+            <div id="psWritingWarnings"></div>
+            <div class="ps-label">Strengths</div>
+            <ul class="ps-checklist" id="psWritingStrengths" style="color:var(--text)"></ul>
+            <div class="ps-label">Grammar &amp; Tense Fixes</div>
+            <div id="psWritingErrors"></div>
+            <div class="ps-label">Upgraded Paragraph (Clean Band 6.5)</div>
+            <div class="ps-rewrite" id="psWritingUpgrade"></div>
+            <p class="muted small" id="psWritingNext" style="margin:6px 0 10px"></p>
+            <button class="btn small" id="psWritingSaveNote" type="button">Save Essay to Today's Note &amp; Tick Done</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Today's Anki Words -->
+        <div class="ps-pane" id="psPane-words" hidden>
+          <p class="muted small" id="psWordHint" style="margin-top:0">Loading words from Anki…</p>
+          <div class="ps-pills" id="psWordChips"></div>
+          <input class="ps-input-sm" id="psCustomWords" style="width:100%;margin-bottom:10px" placeholder="Optional extra words (comma-separated)…">
+          <textarea class="ps-textarea" id="psVocabText" placeholder="Write 1–5 short, simple sentences using the selected words…"></textarea>
+          <div class="ps-row" style="margin-top:10px">
+            <button class="btn primary small" id="psVocabRun" type="button">Check Usage &amp; Tenses</button>
+          </div>
+          <div class="ps-result" id="psVocabResult" hidden>
+            <div id="psVocabItems"></div>
+            <p class="muted small" id="psVocabSummary" style="margin:8px 0 10px"></p>
+            <button class="btn small" id="psVocabSaveNote" type="button">Append to Today's Note</button>
+          </div>
+        </div>
+
+        <!-- Tab 4: Reading 7.0 Tracker -->
+        <div class="ps-pane" id="psPane-reading" hidden>
+          <div class="ps-prompt-card" id="psReadStats" style="font-weight:600;margin-bottom:12px">Target: Hold 7.0</div>
+          <div class="ps-row">
+            <select class="ps-input-sm" id="psReadBook" aria-label="Book"></select>
+            <select class="ps-input-sm" id="psReadTest" aria-label="Test">
+              <option value="1">Test 1</option>
+              <option value="2">Test 2</option>
+              <option value="3">Test 3</option>
+              <option value="4">Test 4</option>
+            </select>
+            <select class="ps-input-sm" id="psReadPassage" aria-label="Passage">
+              <option value="full" data-total="40">Full Test (40q)</option>
+              <option value="p1" data-total="13">Passage 1 (13q)</option>
+              <option value="p2" data-total="13">Passage 2 (13q)</option>
+              <option value="p3" data-total="14">Passage 3 (14q)</option>
+            </select>
+            <input class="ps-input-sm mono" id="psReadCorrect" type="number" min="0" max="40" value="30" style="width:76px" aria-label="Correct answers">
+            <span class="ps-band-badge" id="psReadPreview">Est. Band 7.0</span>
+          </div>
+          <div class="ps-pills" id="psWeakChips"></div>
+          <div class="ps-row">
+            <input class="ps-input-sm" id="psReadNotes" style="flex:1;min-width:180px" placeholder="Short takeaway (e.g. rushed Passage 3)…">
+            <button class="btn primary small" id="psReadSubmit" type="button">Log Reading</button>
+          </div>
+          <div id="psReadLogs" style="margin-top:8px"></div>
+        </div>
+
+        <!-- Tab 5: Unified Mistake Log -->
+        <div class="ps-pane" id="psPane-mistakes" hidden>
+          <div class="ps-pills">
+            <button class="ps-tab active" type="button" data-m-src="all">All</button>
+            <button class="ps-tab" type="button" data-m-src="speaking">Speaking</button>
+            <button class="ps-tab" type="button" data-m-src="writing">Writing</button>
+          </div>
+          <div id="psMistakesList"></div>
         </div>
       </section>
     </div>
@@ -243,9 +360,21 @@
     if (isDirty()) { e.preventDefault(); e.returnValue = ""; }
   });
 
+  window.PracticeNotes = {
+    appendAndSave: function (htmlSnippet, tickDone) {
+      var cur = editor.get() || "";
+      var next = cur ? (cur + "<br><br>" + htmlSnippet) : htmlSnippet;
+      editor.set(next);
+      return save(tickDone !== false ? true : has(editingDate)).then(function () {
+        Hub.toast("Saved to practice note!");
+      }).catch(function (e) { Hub.toast("Couldn't save: " + e.message); });
+    }
+  };
+
   Hub.setupTheme();
   load().catch(function (e) { Hub.toast("Couldn't reach the server: " + e.message); });
 })();
 </script>
+<script src="/static/practice-studio.js"></script>
 </body>
 </html>

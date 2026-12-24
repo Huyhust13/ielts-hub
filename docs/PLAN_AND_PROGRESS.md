@@ -13,7 +13,7 @@
 | **Chặng 1** | Fork repo, Migration Streak, GPU convert Cam 15–19, Listening Dictation Studio | `[x]` Hoàn tất | `8eff415` · 77 tracks / 266 MB · 54/54 tests pass |
 | **Dữ liệu Cam 7–14** | Convert audio Cam 7–14 (128 tracks) bằng GPU local `faster-whisper` | `[~]` Đang chạy nền | **0 quota API** — NVIDIA T1200 (`data/cam7_14_convert.log`, ~55–65 phút) |
 | **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
-| **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam 7–19 PDF + Reading Tracker | `[ ]` Chờ triển khai | Local OCR offline (**0 quota**) cho đề Speaking/Writing/Chart |
+| **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam PDF + Reading Tracker | `[x]` Hoàn tất | 5-tab Studio · Cam 18–19 OCR (8 T1 + charts, 8 T2, 8 Sp) · 65/65 tests pass |
 | **Chặng 4** | AI Speaking Mode B (Realtime Voice qua Gemini Live API) + Go-Live thay `english-hub` | `[ ]` Chờ triển khai | Swap port `8090` / Tailscale Funnel trên Raspberry Pi |
 
 ---
@@ -38,7 +38,7 @@
 - [x] Mở rộng `tools/cam_importer/convert.py` hỗ trợ đủ parser Cam 7–14 (đặc biệt: Cam 7/8/13 quy đổi `CD+Track`, Cam 12 `Test 5–8 → Test 1–4`, Cam 13 lọc `__MACOSX`, Cam 11 loại trùng).
 - [x] Verify `--dry-run` đủ `128/128` tracks (`16` tracks × 8 cuốn Cam 7–14).
 - [~] Đang chạy nền conversion Cam 7–14 (`data/cam7_14_convert.log`, bắt đầu `[1/128] cam07_t1_p1`), tự cập nhật `index.json` sau mỗi cuốn.
-- [ ] *(Thuộc Chặng 3)* Chạy OCR local offline (`rapidocr-onnxruntime` / `pymupdf`) để trích đề **Speaking Part 1–3**, **Writing Task 1/2 + ảnh biểu đồ**, và **Answer Keys** từ PDF scan Cam 7–19 (**0 quota**).
+- [x] *(Chặng 3)* Xây script local OCR (`tools/cam_importer/extract_pdfs.py`, CPU `pymupdf` + `rapidocr-onnxruntime`, **0 quota**) và trích xong **Cam 18–19** (`8` Task 1 + 8 ảnh biểu đồ PNG, `8` Task 2, `8` Speaking cues). Có thể chạy mở rộng `--books 15 16 17` bất kỳ lúc nào.
 
 ---
 
@@ -58,15 +58,16 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
 
 ---
 
-## Chặng 3 — Writing ↔ Speaking Bridge + Local OCR + Reading Tracker `[ ]`
+## Chặng 3 — Writing ↔ Speaking Bridge + Local OCR + Reading Tracker `[x]`
 
-- [ ] Nâng cấp `/practice`:
-  - **Write-to-Speak:** viết câu trả lời nháp → AI sửa đúng thì & đơn giản hóa → rút 3–4 bullet → nhảy thẳng sang `/speaking` nói lại.
-  - **Writing Task 1 & 2 (Cam 7–19):** đếm chữ, timer, chấm theo rubric giữ vững 6.0–6.5.
-  - **Use Today's Anki Words:** kéo 3–5 từ Anki hôm nay để đặt câu.
-  - **Unified Mistake Log:** xem chung lỗi từ cả Speaking & Writing.
-- [ ] Script local OCR (`tools/cam_importer/extract_pdfs.py`, **0 quota**) trích Speaking/Writing prompts + crop ảnh biểu đồ Task 1 PNG từ PDF scan Cam 7–19.
-- [ ] Giao diện **Reading Maintenance Tracker** (dùng bảng `reading_logs` đã có) theo dõi số câu đúng 1–2 lần/tuần để giữ Reading 7.0.
+- [x] Nâng cấp `/practice` (giữ nguyên Daily Practice Tick + Rich-Text Editor + History) thành Studio 5 tab:
+  - **Write-to-Speak:** viết câu trả lời nháp → AI sửa đúng thì & đơn giản hóa → rút 3–4 bullet → nút **"Speak this now →"** nhảy thẳng sang `/speaking` kèm bullets.
+  - **Writing Task 1 & 2 (Cam + Sample):** đếm chữ (`150+`/`250+`), timer (`20m`/`40m`), hiện ảnh biểu đồ Task 1 PNG, chấm theo rubric giữ vững 6.0–6.5 & cảnh báo rủi ro tụt `<6.0`.
+  - **Today's Anki Words:** `AnkiService.today_words()` tự kéo từ vựng vừa ôn trong Anki để đặt câu & kiểm tra.
+  - **Reading 7.0 Tracker:** API + UI dùng bảng `reading_logs`, tự quy đổi Band IELTS Academic Reading (hỗ trợ cả Full Test 40 câu & từng Passage 13–14 câu), thống kê dạng bài hay sai.
+  - **Unified Mistake Log:** lọc chung `All | Speaking | Writing` từ bảng `mistake_log`.
+- [x] Script local OCR `tools/cam_importer/extract_pdfs.py` (CPU, **0 quota**) trích xong **Cam 18** (native text) & **Cam 19** (RapidOCR scanned PDF): `8` Task 1 + 8 ảnh biểu đồ PNG + `8` Task 2 + `8` Speaking cues.
+- [x] Tests: `test_practice_studio.py` + smoke check (`65/65` passed).
 
 ---
 
