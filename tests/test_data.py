@@ -69,7 +69,8 @@ def test_pages_served(app, make_user):
     login(c, "huy")
     for path in ("/", "/listening", "/practice", "/speaking", "/shadowing", "/guide", "/settings",
                  "/static/editor.js", "/static/editor.css",
-                 "/static/dictation-studio.js", "/static/dictation-studio.css"):
+                 "/static/dictation-studio.js", "/static/dictation-studio.css",
+                 "/static/speaking-studio.js", "/static/speaking-studio.css"):
         assert c.get(path).status_code == 200, path
 
 

@@ -33,8 +33,9 @@
   .milestone-ic { font-size: 2rem; }
   .milestone > div { flex: 1; }
 
-  .activities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
-  @media (max-width: 720px) { .activities { grid-template-columns: 1fr; } }
+  .activities { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 1020px) { .activities { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 620px) { .activities { grid-template-columns: 1fr; } }
   .act { margin-bottom: 0; display: flex; flex-direction: column; gap: 10px; position: relative; }
   .act[data-done="1"] { border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
   .act-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -151,7 +152,7 @@
 
     <article class="card act" id="actShadow">
       <div class="act-head">
-        <div><div class="act-step">3 · Listening</div><div class="act-name">Cam 15–19 Dictation</div></div>
+        <div><div class="act-step">3 · Listening</div><div class="act-name">Cam 7–19 Dictation</div></div>
         <div class="check" aria-hidden="true">✓</div>
       </div>
       <div class="act-stat mono" id="shadowStat">–</div>
@@ -161,13 +162,20 @@
         <a class="btn primary small" href="/listening">Open studio</a>
       </div>
     </article>
-  </section>
 
-  <a class="card guide-link" href="/speaking" style="margin-bottom:14px">
-    <span class="guide-ic" aria-hidden="true">🎙</span>
-    <span><b>AI Speaking Coach (Phase 2)</b><br><span class="muted small">Simple &amp; Fluent Band 6.0–6.5 — basic tenses, everyday vocab, smooth delivery.</span></span>
-    <span class="guide-arrow" aria-hidden="true">→</span>
-  </a>
+    <article class="card act" id="actSpeaking">
+      <div class="act-head">
+        <div><div class="act-step">4 · Speaking</div><div class="act-name">AI Speaking Coach</div></div>
+        <div class="check" aria-hidden="true">✓</div>
+      </div>
+      <div class="act-stat mono" id="speakingStat">–</div>
+      <div class="act-detail" id="speakingDetail">Simple &amp; Fluent Band 6.0–6.5 — basic tenses &amp; flow.</div>
+      <div class="act-foot">
+        <span class="act-streak" id="speakingStreak"></span>
+        <a class="btn primary small" href="/speaking">Speak</a>
+      </div>
+    </article>
+  </section>
 
   <a class="card guide-link" href="/guide">
     <span class="guide-ic" aria-hidden="true">📖</span>
@@ -188,8 +196,13 @@
 
   // Vocab counts once a user connects AnkiWeb OR adds cards locally (e.g. a Starter Deck).
   function vocabOn() { return !!(data && (data.ankiActive || data.ankiConnected)); }
+  function speakingOn() { return !!(data && data.speaking && Object.keys(data.speaking).length); }
   function habits() {
-    return vocabOn() ? ["vocab", "practice", "listening"] : ["practice", "listening"];
+    var list = [];
+    if (vocabOn()) list.push("vocab");
+    list.push("practice", "listening");
+    if (speakingOn()) list.push("speaking");
+    return list;
   }
 
   function listeningCount(iso) {
@@ -198,11 +211,17 @@
     return data.shadow[iso] || 0;
   }
 
+  function speakingCount(iso) {
+    if (!data || !data.speaking) return 0;
+    return data.speaking[iso] || 0;
+  }
+
   function done(kind, iso) {
     if (!data) return false;
     if (kind === "vocab") return (data.anki[iso] || 0) > 0;
     if (kind === "practice") return Object.prototype.hasOwnProperty.call(data.practice, iso);
     if (kind === "listening" || kind === "shadow") return listeningCount(iso) > 0;
+    if (kind === "speaking") return speakingCount(iso) > 0;
     return false;
   }
 
@@ -233,7 +252,7 @@
 
   function renderStreak(left) {
     var s = data.streak;
-    var names = { vocab: "vocab", practice: "practice", listening: "listening dictation", shadow: "listening" };
+    var names = { vocab: "vocab", practice: "practice", listening: "listening dictation", speaking: "AI speaking", shadow: "listening" };
     var todo = left.map(function (k) { return names[k]; }).join(", ");
     document.getElementById("fullStreak").textContent = String(s.current);
     document.getElementById("streakCard").setAttribute("data-status", s.todayStatus);
@@ -321,14 +340,23 @@
     pb.className = practiced ? "btn small" : "btn primary small";
     document.getElementById("practiceStreak").textContent = streakText("practice");
 
-    // Listening (Cam 15-19 Dictation + legacy shadowing)
+    // Listening (Cam 7-19 Dictation + legacy shadowing)
     var reps = listeningCount(t);
     document.getElementById("actShadow").setAttribute("data-done", reps > 0 ? "1" : "0");
     document.getElementById("shadowStat").innerHTML = reps + "<small>done today</small>";
     document.getElementById("shadowDetail").textContent = reps > 0
       ? "Nice — listening logged today."
-      : "Pick a Cam 15–19 part: Full Dictation, Cloze, or Shadow.";
+      : "Pick a Cambridge part: Full Dictation, Cloze, or Shadow.";
     document.getElementById("shadowStreak").textContent = streakText("listening");
+
+    // Speaking (AI Speaking Coach)
+    var spCount = speakingCount(t);
+    document.getElementById("actSpeaking").setAttribute("data-done", spCount > 0 ? "1" : "0");
+    document.getElementById("speakingStat").innerHTML = spCount + "<small>session" + (spCount === 1 ? "" : "s") + " today</small>";
+    document.getElementById("speakingDetail").textContent = spCount > 0
+      ? "Great — speaking logged today."
+      : "Tense Reflex Drill, Warm-up, or Part 1–2–3 Mock.";
+    document.getElementById("speakingStreak").textContent = speakingOn() ? streakText("speaking") : "Optional until 1st session";
 
     renderGrid();
   }
@@ -336,8 +364,11 @@
   function renderGrid() {
     var grid = document.getElementById("grid14");
     grid.innerHTML = "";
-    var rows = [["vocab", "Vocab"], ["practice", "Practice"], ["listening", "Listening"], ["streak", "Streak"]];
-    if (!vocabOn()) rows.shift();
+    var rows = [];
+    if (vocabOn()) rows.push(["vocab", "Vocab"]);
+    rows.push(["practice", "Practice"], ["listening", "Listening"]);
+    if (speakingOn()) rows.push(["speaking", "Speaking"]);
+    rows.push(["streak", "Streak"]);
     rows.forEach(function (r) {
       var lbl = document.createElement("div");
       lbl.className = "rlabel";
@@ -360,6 +391,7 @@
           var extra = "";
           if (r[0] === "vocab" && data.anki[iso]) extra = " (" + plural(data.anki[iso], "review") + ")";
           if (r[0] === "listening" && listeningCount(iso)) extra = " (" + listeningCount(iso) + " done)";
+          if (r[0] === "speaking" && speakingCount(iso)) extra = " (" + plural(speakingCount(iso), "session") + ")";
           status = on ? "done" + extra : "not done";
         }
         dot.title = Hub.dateLabel(iso) + " · " + r[1] + ": " + status;

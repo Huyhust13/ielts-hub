@@ -55,7 +55,18 @@ class Config:
         self.SESSION_COOKIE_SAMESITE = "Lax"
         self.SESSION_COOKIE_SECURE = self.PUBLIC_URL.startswith("https://")
         self.PERMANENT_SESSION_LIFETIME = 90 * 24 * 3600   # stay logged in for 90 days
-        self.MAX_CONTENT_LENGTH = 2 * 1024 * 1024
+        self.MAX_CONTENT_LENGTH = 12 * 1024 * 1024  # 12 MB for Part 2 speaking audio uploads
+
+        # Phase 2: AI Speaking Coach (optional free-tier keys; offline mode works without them)
+        self.TTS_CACHE_DIR = os.path.join(data_dir, "tts-cache")
+        self.TTS_VOICE = os.environ.get("TTS_VOICE", "en-GB-SoniaNeural").strip() or "en-GB-SoniaNeural"
+        self.GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+        self.GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        self.GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+        self.GROQ_WHISPER_MODEL = os.environ.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo").strip() or "whisper-large-v3-turbo"
+        self.GROQ_LLM_MODEL = os.environ.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile"
+        self.OLLAMA_URL = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
+        self.OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b").strip() or "qwen2.5:7b"
 
         self.TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
         self.DEFAULT_TIMEZONE = os.environ.get("DEFAULT_TIMEZONE", "Asia/Ho_Chi_Minh")

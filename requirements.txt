@@ -3,3 +3,4 @@ waitress>=3.0,<4
 pywebpush>=2.0,<3
 anki>=25.2
 youtube-transcript-api>=1.0,<2
+edge-tts>=7.0

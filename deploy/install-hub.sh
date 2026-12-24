@@ -60,6 +60,10 @@ DATA_DIR=$DATA_DIR
 IELTS_PACK_DIR=$DATA_DIR/ielts-pack
 TELEGRAM_BOT_TOKEN=$token
 DEFAULT_TIMEZONE=Asia/Ho_Chi_Minh
+# Optional free-tier AI keys for Speaking Coach (no credit card required):
+# GEMINI_API_KEY=
+# GROQ_API_KEY=
+# OLLAMA_URL=
 CONF
   )
   echo "Wrote $ENV_FILE (PUBLIC_URL=${url:-http://localhost:$PORT})."

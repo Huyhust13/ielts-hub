@@ -1,0 +1,492 @@
+"""Zero-cost AI Speaking & Writing provider layer (stdlib HTTP only).
+
+Supported free-tier / local providers with automatic fallback:
+  1. Groq Whisper (`whisper-large-v3-turbo`) for fast STT + word-level timestamps
+  2. Gemini Flash REST (`gemini-2.5-flash`) for multimodal audio or text coaching
+  3. Groq LLM (`llama-3.3-70b-versatile`) automatic fallback when Gemini hits 429/5xx
+  4. Local Ollama (`OLLAMA_URL`) optional fallback when PC is online over Tailscale
+
+Prompting is strictly tuned to the learner's Band 5.5 -> 6.5 strategy:
+"Simple & Fluent" — accurate basic tenses, everyday B1-B2 vocabulary, smooth delivery.
+"""
+import base64
+import json
+import re
+import urllib.error
+import urllib.request
+import uuid
+
+FILLER_WORDS = {"um", "uh", "er", "ah", "hmm", "erm", "uhh", "umm"}
+TIMEOUT_SEC = 45
+
+
+class AIConfigError(Exception):
+    """Raised when no AI provider key/URL is configured yet."""
+
+
+class AIProviderError(Exception):
+    """Raised when upstream AI calls fail."""
+
+
+def provider_status(config):
+    gemini = bool(config.get("GEMINI_API_KEY"))
+    groq = bool(config.get("GROQ_API_KEY"))
+    ollama = bool(config.get("OLLAMA_URL"))
+    return {
+        "configured": gemini or groq or ollama,
+        "providers": {
+            "gemini": gemini,
+            "groq": groq,
+            "ollama": ollama,
+        },
+        "models": {
+            "gemini": config.get("GEMINI_MODEL", "gemini-2.5-flash") if gemini else "",
+            "groqWhisper": config.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo") if groq else "",
+            "groqLlm": config.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile") if groq else "",
+            "ollama": config.get("OLLAMA_MODEL", "qwen2.5:7b") if ollama else "",
+        },
+    }
+
+
+def compute_fluency_metrics(transcript, words=None, duration_sec=None):
+    """Compute objective pace, pause, and filler metrics in pure Python."""
+    text = str(transcript or "").strip()
+    tokens = re.findall(r"[A-Za-z0-9']+", text)
+    word_count = len(tokens)
+    low_tokens = [t.lower() for t in tokens]
+
+    filler_count = sum(1 for t in low_tokens if t in FILLER_WORDS)
+    # Count "you know" phrases
+    for i in range(len(low_tokens) - 1):
+        if low_tokens[i] == "you" and low_tokens[i + 1] == "know":
+            filler_count += 1
+
+    pause_count = 0
+    long_pause_count = 0
+    longest_pause = 0.0
+    span_sec = float(duration_sec) if duration_sec else 0.0
+
+    if isinstance(words, list) and len(words) >= 2:
+        first_s = float(words[0].get("start", 0.0) or 0.0)
+        last_e = float(words[-1].get("end", 0.0) or 0.0)
+        if last_e > first_s:
+            span_sec = max(span_sec, last_e - first_s) if not duration_sec else float(duration_sec)
+        prev_e = None
+        for w in words:
+            s = float(w.get("start", 0.0) or 0.0)
+            e = float(w.get("end", s) or s)
+            if prev_e is not None:
+                gap = max(0.0, s - prev_e)
+                if gap > longest_pause:
+                    longest_pause = gap
+                if gap >= 0.8:
+                    pause_count += 1
+                if gap >= 1.5:
+                    long_pause_count += 1
+            prev_e = e
+
+    wpm = None
+    if span_sec > 1.0 and word_count > 0:
+        wpm = round(word_count / (span_sec / 60.0), 1)
+    elif words and len(words) >= 2:
+        active = float(words[-1].get("end", 0.0)) - float(words[0].get("start", 0.0))
+        if active > 1.0:
+            wpm = round(word_count / (active / 60.0), 1)
+
+    if wpm is None:
+        flow_label = "No timing"
+    elif wpm < 100:
+        flow_label = "A bit slow"
+    elif wpm <= 160:
+        flow_label = "Good pace"
+    else:
+        flow_label = "Fast"
+
+    return {
+        "wordCount": word_count,
+        "durationSec": round(span_sec, 1) if span_sec else None,
+        "wpm": wpm,
+        "pauseCount": pause_count,
+        "longPauseCount": long_pause_count,
+        "longestPauseSec": round(longest_pause, 2),
+        "fillerCount": filler_count,
+        "flowLabel": flow_label,
+    }
+
+
+def _http_json(url, payload, headers=None, timeout=TIMEOUT_SEC):
+    data = json.dumps(payload).encode("utf-8")
+    req_headers = {"Content-Type": "application/json", "User-Agent": "IELTS-Hub/1.0"}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = ""
+        try:
+            body = e.read().decode("utf-8", errors="replace")[:500]
+        except Exception:
+            pass
+        raise AIProviderError(f"HTTP {e.code}: {body}") from e
+    except Exception as e:
+        raise AIProviderError(str(e)) from e
+
+
+def _encode_multipart(fields, file_field, filename, content_bytes, content_type):
+    boundary = "----IeltsHub" + uuid.uuid4().hex
+    parts = []
+    for k, v in fields:
+        parts.append(
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{k}"\r\n\r\n'
+            f"{v}\r\n".encode("utf-8")
+        )
+    parts.append(
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+        f"Content-Type: {content_type}\r\n\r\n".encode("utf-8")
+        + content_bytes
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def groq_transcribe(audio_bytes, filename, mime_type, api_key, model="whisper-large-v3-turbo"):
+    """Transcribe audio via Groq Whisper free tier with word-level timestamps."""
+    fields = [
+        ("model", model),
+        ("language", "en"),
+        ("response_format", "verbose_json"),
+        ("timestamp_granularities[]", "word"),
+    ]
+    body, ctype = _encode_multipart(fields, "file", filename or "speech.webm", audio_bytes, mime_type or "audio/webm")
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/audio/transcriptions",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": ctype,
+            "User-Agent": "IELTS-Hub/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        msg = ""
+        try:
+            msg = e.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            pass
+        raise AIProviderError(f"Groq Whisper HTTP {e.code}: {msg}") from e
+    except Exception as e:
+        raise AIProviderError(f"Groq Whisper failed: {e}") from e
+
+    transcript = str(data.get("text") or "").strip()
+    words = data.get("words") if isinstance(data.get("words"), list) else []
+    duration = data.get("duration")
+    try:
+        duration = float(duration) if duration is not None else None
+    except (TypeError, ValueError):
+        duration = None
+    return transcript, words, duration
+
+
+def build_speaking_prompt(mode, question, transcript=None, target_tense="", fluency=None, part=""):
+    """Build strict Simple & Fluent Band 6.0-6.5 coaching prompt."""
+    mode_label = {
+        "warmup": "Warm-up Free Talk",
+        "tense": "Tense Reflex Drill",
+        "mock": f"IELTS Speaking Mock ({part or 'Part 1'})",
+    }.get(mode, "Speaking Practice")
+
+    tense_rule = ""
+    if target_tense:
+        tense_rule = (
+            f"\n- IMPORTANT: This is a Tense Reflex Drill targeting **{target_tense}**. "
+            f"Explicitly check whether the learner used **{target_tense}** accurately."
+        )
+
+    fluency_ctx = ""
+    if fluency and fluency.get("wordCount"):
+        fluency_ctx = (
+            f"\nObjective fluency metrics from audio timestamps: "
+            f"words={fluency.get('wordCount')}, duration={fluency.get('durationSec')}s, "
+            f"wpm={fluency.get('wpm')}, pauses(>=0.8s)={fluency.get('pauseCount')}, "
+            f"longPauses(>=1.5s)={fluency.get('longPauseCount')}, fillers={fluency.get('fillerCount')}."
+        )
+
+    answer_block = (
+        f'\nLearner answer transcript: """{transcript}"""'
+        if transcript is not None
+        else "\nListen carefully to the attached audio recording and transcribe it accurately (keep obvious grammar/tense mistakes in the transcript so you can correct them)."
+    )
+
+    return f"""You are a friendly, practical IELTS Speaking examiner & coach for a Vietnamese learner.
+Learner profile:
+- Current Speaking score: 5.5. Goal: 6.0 - 6.5.
+- Strategy: **SIMPLE & FLUENT** — use basic tenses correctly, everyday B1-B2 vocabulary, smooth delivery.
+
+STRICT COACHING RULES (MUST OBEY):
+1. Do NOT suggest fancy C1/C2 academic words, rare idioms, or complicated grammar structures.
+2. Focus first on **basic tense errors** (past vs present vs present perfect vs future), subject-verb agreement, articles (a/an/the), and basic prepositions.
+3. For `simpleRewrite`, keep the learner's own idea and simple vocabulary — only fix grammar/tense mistakes and add simple natural connectors (`actually`, `because of that`, `for example`, `also`, `so`). It must be easy to read aloud smoothly.
+4. Keep explanations in concise, friendly **Vietnamese** (`noteVi`, `fluencyNoteVi`, `tipsVi`).
+5. Give one natural, short follow-up question in `examinerReply` (English, max 2 sentences) so the learner can continue speaking.{tense_rule}
+
+Practice mode: {mode_label}
+Examiner question: "{question}"{fluency_ctx}{answer_block}
+
+Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):
+{{
+  "transcript": "exact transcript of what the learner said",
+  "examinerReply": "short natural follow-up question or response in English",
+  "tenseErrors": [
+    {{
+      "wrong": "exact phrase the learner got wrong",
+      "fix": "corrected simple phrase",
+      "tense": "Tense or category e.g. Past Simple / S-V agreement / Article",
+      "noteVi": "short 1-sentence explanation in Vietnamese"
+    }}
+  ],
+  "fluencyNoteVi": "1-2 sentences in Vietnamese about pace, pauses, fillers, and smoothness",
+  "simpleRewrite": "natural Simple Band 6.5 version keeping the learner's idea",
+  "bandEstimate": {{
+    "fluency": 6.0,
+    "grammar": 5.5,
+    "overall": 5.5
+  }},
+  "tipsVi": "1 concrete, actionable tip in Vietnamese for the next turn"
+}}"""
+
+
+def extract_json_object(raw_text):
+    text = str(raw_text or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", text, re.DOTALL)
+        if not m:
+            raise AIProviderError("AI did not return valid JSON.")
+        obj = json.loads(m.group(0))
+    if not isinstance(obj, dict):
+        raise AIProviderError("AI JSON root is not an object.")
+
+    # Normalize safe defaults so UI never breaks on partial fields
+    raw_errs = obj.get("tenseErrors")
+    errs = []
+    if isinstance(raw_errs, list):
+        for e in raw_errs[:12]:
+            if not isinstance(e, dict):
+                continue
+            wrong = str(e.get("wrong") or "").strip()
+            fix = str(e.get("fix") or "").strip()
+            if wrong and fix:
+                errs.append({
+                    "wrong": wrong[:300],
+                    "fix": fix[:300],
+                    "tense": str(e.get("tense") or "Grammar")[:60],
+                    "noteVi": str(e.get("noteVi") or "")[:400],
+                })
+    band = obj.get("bandEstimate") if isinstance(obj.get("bandEstimate"), dict) else {}
+
+    def _safe_band(val):
+        try:
+            f = float(val)
+            return round(max(1.0, min(9.0, f)) * 2) / 2
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "transcript": str(obj.get("transcript") or "").strip(),
+        "examinerReply": str(obj.get("examinerReply") or "").strip(),
+        "tenseErrors": errs,
+        "fluencyNoteVi": str(obj.get("fluencyNoteVi") or "").strip(),
+        "simpleRewrite": str(obj.get("simpleRewrite") or "").strip(),
+        "bandEstimate": {
+            "fluency": _safe_band(band.get("fluency")),
+            "grammar": _safe_band(band.get("grammar")),
+            "overall": _safe_band(band.get("overall")),
+        },
+        "tipsVi": str(obj.get("tipsVi") or "").strip(),
+    }
+
+
+def _call_gemini(prompt, api_key, model="gemini-2.5-flash", audio_bytes=None, mime_type="audio/webm"):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    parts = [{"text": prompt}]
+    if audio_bytes is not None:
+        parts.append({
+            "inline_data": {
+                "mime_type": mime_type or "audio/webm",
+                "data": base64.b64encode(audio_bytes).decode("ascii"),
+            }
+        })
+    payload = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.4,
+        },
+    }
+    resp = _http_json(url, payload)
+    try:
+        raw = resp["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise AIProviderError(f"Unexpected Gemini response: {resp}") from e
+    return extract_json_object(raw)
+
+
+def _call_groq_llm(prompt, api_key, model="llama-3.3-70b-versatile"):
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are an IELTS Speaking coach. Return only valid JSON."},
+            {"role": "user", "content": prompt},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.4,
+    }
+    resp = _http_json(url, payload, headers={"Authorization": f"Bearer {api_key}"})
+    try:
+        raw = resp["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise AIProviderError(f"Unexpected Groq response: {resp}") from e
+    return extract_json_object(raw)
+
+
+def _call_ollama(prompt, base_url, model="qwen2.5:7b"):
+    url = f"{base_url.rstrip('/')}/api/chat"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are an IELTS Speaking coach. Return only valid JSON."},
+            {"role": "user", "content": prompt},
+        ],
+        "format": "json",
+        "stream": False,
+    }
+    resp = _http_json(url, payload, timeout=60)
+    try:
+        raw = resp["message"]["content"]
+    except (KeyError, TypeError) as e:
+        raise AIProviderError(f"Unexpected Ollama response: {resp}") from e
+    return extract_json_object(raw)
+
+
+def evaluate_turn(
+    config,
+    mode="warmup",
+    question="",
+    transcript=None,
+    audio_bytes=None,
+    filename="speech.webm",
+    mime_type="audio/webm",
+    duration_sec=None,
+    target_tense="",
+    part="",
+):
+    """Evaluate one speaking turn using the cheapest available free-tier/local pipeline."""
+    status = provider_status(config)
+    if not status["configured"]:
+        raise AIConfigError(
+            "No AI provider configured yet. Add GEMINI_API_KEY and/or GROQ_API_KEY (both have free tiers, no card needed) to hub.env."
+        )
+
+    gemini_key = config.get("GEMINI_API_KEY", "")
+    groq_key = config.get("GROQ_API_KEY", "")
+    ollama_url = config.get("OLLAMA_URL", "")
+
+    stt_provider = ""
+    words = []
+    final_transcript = str(transcript).strip() if transcript is not None else None
+    audio_duration = duration_sec
+
+    # Step 1: If audio provided & Groq key exists, get fast Whisper STT + word timestamps first
+    if audio_bytes and not final_transcript and groq_key:
+        try:
+            stt_text, words, stt_dur = groq_transcribe(
+                audio_bytes, filename, mime_type, groq_key,
+                model=config.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
+            )
+            if stt_text:
+                final_transcript = stt_text
+                stt_provider = "groq-whisper"
+                if stt_dur:
+                    audio_duration = stt_dur
+        except AIProviderError:
+            if not gemini_key:
+                raise
+
+    fluency = compute_fluency_metrics(final_transcript or "", words=words, duration_sec=audio_duration)
+    prompt = build_speaking_prompt(
+        mode=mode,
+        question=question,
+        transcript=final_transcript,
+        target_tense=target_tense,
+        fluency=fluency if final_transcript else None,
+        part=part,
+    )
+
+    # Step 2: Evaluate via Gemini -> fallback Groq LLM -> fallback Ollama
+    errors = []
+    used_provider = ""
+    result = None
+
+    if gemini_key:
+        try:
+            send_audio = audio_bytes if (audio_bytes and final_transcript is None) else None
+            result = _call_gemini(
+                prompt,
+                api_key=gemini_key,
+                model=config.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                audio_bytes=send_audio,
+                mime_type=mime_type,
+            )
+            used_provider = "gemini-multimodal" if send_audio else "gemini"
+        except AIProviderError as e:
+            errors.append(f"Gemini: {e}")
+
+    if result is None and groq_key and final_transcript:
+        try:
+            result = _call_groq_llm(
+                prompt,
+                api_key=groq_key,
+                model=config.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile"),
+            )
+            used_provider = "groq-llm"
+        except AIProviderError as e:
+            errors.append(f"Groq: {e}")
+
+    if result is None and ollama_url and final_transcript:
+        try:
+            result = _call_ollama(
+                prompt,
+                base_url=ollama_url,
+                model=config.get("OLLAMA_MODEL", "qwen2.5:7b"),
+            )
+            used_provider = "ollama"
+        except AIProviderError as e:
+            errors.append(f"Ollama: {e}")
+
+    if result is None:
+        if audio_bytes and final_transcript is None and not gemini_key:
+            raise AIProviderError("Audio transcription failed and no Gemini key is set for multimodal fallback. " + "; ".join(errors))
+        raise AIProviderError("All configured AI providers failed: " + "; ".join(errors))
+
+    if final_transcript and not result.get("transcript"):
+        result["transcript"] = final_transcript
+    if not fluency["wordCount"] and result.get("transcript"):
+        fluency = compute_fluency_metrics(result["transcript"], words=words, duration_sec=audio_duration)
+
+    result["fluency"] = fluency
+    result["provider"] = f"{stt_provider}+{used_provider}" if stt_provider else used_provider
+    return result

@@ -165,9 +165,10 @@ def test_migrate_from_legacy_user_version_2(tmp_path):
     ver = conn.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conn.close()
-    assert ver == len(db.MIGRATIONS) == 4
+    assert ver == len(db.MIGRATIONS) == 5
     assert {"shadowing_clips", "yt_subtitle_cache", "dict_cache",
-            "dictation_progress", "dictation_sessions", "speaking_sessions", "reading_logs"} <= tables
+            "dictation_progress", "dictation_sessions", "speaking_sessions", "reading_logs",
+            "mistake_log"} <= tables
 
 
 def test_merge_punctuated_keeps_long_sentence_and_clamps_overlap():

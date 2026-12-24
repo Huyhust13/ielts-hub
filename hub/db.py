@@ -204,6 +204,22 @@ MIGRATIONS = [
     );
     CREATE INDEX IF NOT EXISTS reading_logs_user_date ON reading_logs (user_id, date);
     """,
+    # 5: unified mistake log across AI Speaking and Writing practice
+    """
+    CREATE TABLE IF NOT EXISTS mistake_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        source TEXT NOT NULL DEFAULT 'speaking' CHECK (source IN ('speaking', 'writing')),
+        category TEXT NOT NULL DEFAULT 'Tense',
+        wrong_text TEXT NOT NULL,
+        fix_text TEXT NOT NULL,
+        note_vi TEXT NOT NULL DEFAULT '',
+        occurrences INTEGER NOT NULL DEFAULT 1,
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS mistake_log_user_seen ON mistake_log (user_id, last_seen DESC);
+    """,
 ]
 
 

@@ -63,10 +63,13 @@ def _bootstrap_cuda_libs():
 
 _bootstrap_cuda_libs()
 
-import av  # noqa: E402
-import ctranslate2  # noqa: E402
-import numpy as np  # noqa: E402
-from faster_whisper import BatchedInferencePipeline, WhisperModel  # noqa: E402
+try:
+    import av  # noqa: E402
+    import ctranslate2  # noqa: E402
+    import numpy as np  # noqa: E402
+    from faster_whisper import BatchedInferencePipeline, WhisperModel  # noqa: E402
+except ImportError:
+    av = ctranslate2 = np = BatchedInferencePipeline = WhisperModel = None  # allow importing parsers without ML deps
 
 ABBREVS = {
     "mr.", "mrs.", "ms.", "dr.", "prof.", "st.", "ave.", "rd.", "vs.",
@@ -233,6 +236,166 @@ def find_cam19(cam_dir: Path, tmp: Path) -> list[dict]:
                         "src": target,
                         "topic": clean_topic(pm.group(2)),
                     })
+    return items
+
+
+def _is_junk_entry(name: str) -> bool:
+    norm = name.replace("\\", "/")
+    if "__MACOSX" in norm.split("/"):
+        return True
+    base = norm.rsplit("/", 1)[-1]
+    return base.startswith("._")
+
+
+def cd_track_to_test_part(cd: int, track: int) -> tuple[int, int] | None:
+    """Map CD1/CD2 Track 1..8 -> (test 1..4, part 1..4)."""
+    if cd not in (1, 2) or not (1 <= track <= 8):
+        return None
+    test_num = (cd - 1) * 2 + (1 if track <= 4 else 2)
+    part_num = ((track - 1) % 4) + 1
+    return test_num, part_num
+
+
+def parse_cam_member(book: int, member_path: str) -> tuple[int, int] | None:
+    """Return (test, part) for an archive entry path of Cam 7..14, or None to skip."""
+    if _is_junk_entry(member_path):
+        return None
+    norm = member_path.replace("\\", "/")
+    if not norm.lower().endswith(".mp3"):
+        return None
+    stem = Path(norm).stem
+
+    if book == 7:
+        m = re.search(r"CD\s*([12])/.*?(?:AudioTrack|Track)\s*0*([1-8])$", norm[:-4], re.IGNORECASE)
+        return cd_track_to_test_part(int(m.group(1)), int(m.group(2))) if m else None
+    if book == 8:
+        m = re.search(r"CD\s*([12])/.*?Track\s*0*([1-8])$", norm[:-4], re.IGNORECASE)
+        return cd_track_to_test_part(int(m.group(1)), int(m.group(2))) if m else None
+    if book == 9:
+        m = re.search(r"Test\s*0*([1-4])\s*[,_\-\s]+\s*Part\s*0*([1-4])", stem, re.IGNORECASE)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+    if book == 10:
+        m = re.search(r"Test\s*0*([1-4])\s*Section\s*0*([1-4])", stem, re.IGNORECASE)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+    if book == 11:
+        m = re.search(r"Test\s*0*([1-4])[_\s]+Section\s*0*([1-4])", stem, re.IGNORECASE)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+    if book == 12:
+        # In Cam 12 Academic archive, files are numbered Test 5..8 -> Test 1..4
+        m = re.search(r"Test\s*0*([5-8])\s*Section\s*0*([1-4])", stem, re.IGNORECASE)
+        if m:
+            return (int(m.group(1)) - 4, int(m.group(2)))
+        m = re.search(r"Test\s*0*([1-4])\s*Section\s*0*([1-4])", stem, re.IGNORECASE)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+    if book == 13:
+        m = re.search(r"CD\s*([12])\s*Track[_\s]*0*([1-8])", stem, re.IGNORECASE)
+        return cd_track_to_test_part(int(m.group(1)), int(m.group(2))) if m else None
+    if book == 14:
+        m = re.search(r"C14\s*T\s*0*([1-4])\s*S\s*0*([1-4])", stem, re.IGNORECASE)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+    return None
+
+
+def _stream_zip_member(zf: zipfile.ZipFile, member: str, out_path: Path):
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with zf.open(member) as src, open(out_path, "wb") as dst:
+        while True:
+            chunk = src.read(4 * 1024 * 1024)
+            if not chunk:
+                break
+            dst.write(chunk)
+
+
+def _extract_archive_mp3s(book: int, archive_path: Path, dest: Path) -> list[dict]:
+    """Extract & deduplicate MP3s from a .zip or .rar for Cam 7..14."""
+    seen: dict[tuple[int, int], dict] = {}
+    dest.mkdir(parents=True, exist_ok=True)
+    if archive_path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(archive_path) as zf:
+            for member in sorted(zf.namelist()):
+                tp = parse_cam_member(book, member)
+                if not tp or tp in seen:
+                    continue
+                target = dest / f"t{tp[0]}_p{tp[1]}.mp3"
+                _stream_zip_member(zf, member, target)
+                seen[tp] = {"book": book, "test": tp[0], "part": tp[1], "src": target, "topic": ""}
+        return [seen[k] for k in sorted(seen)]
+
+    from unrar.cffi import rarfile
+    rf = rarfile.RarFile(str(archive_path))
+    # Prefer nested subdir entries over flat duplicates cleanly via sorted order
+    for member in sorted(rf.namelist()):
+        tp = parse_cam_member(book, member)
+        if not tp or tp in seen:
+            continue
+        target = dest / f"t{tp[0]}_p{tp[1]}.mp3"
+        target.write_bytes(rf.read(member))
+        seen[tp] = {"book": book, "test": tp[0], "part": tp[1], "src": target, "topic": ""}
+    return [seen[k] for k in sorted(seen)]
+
+
+def find_cam7_14_books(cam_dir: Path, tmp: Path, books: list[int]) -> list[dict]:
+    """Extract requested books from BỘ ĐỀ CAMBRIDGE IELTS 7_14.zip (nested RAR/ZIP)."""
+    want = [b for b in sorted(set(books)) if 7 <= b <= 14]
+    if not want:
+        return []
+    zip_path = cam_dir / "BỘ ĐỀ CAMBRIDGE IELTS 7_14.zip"
+    if not zip_path.is_file():
+        print(f"WARN: {zip_path} not found, skipping Cam 7-14.")
+        return []
+
+    from unrar.cffi import rarfile
+    items: list[dict] = []
+    bundle_tmp = tmp / "cam7_14"
+    bundle_tmp.mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(zip_path) as zf:
+        if 14 in want:
+            m14 = [n for n in zf.namelist() if "14.rar" in n.lower()]
+            if m14:
+                rar14 = bundle_tmp / "cam14.rar"
+                print(f"Unpacking {m14[0]}...")
+                _stream_zip_member(zf, m14[0], rar14)
+                found14 = _extract_archive_mp3s(14, rar14, bundle_tmp / "book14")
+                print(f"Cam 14: found {len(found14)} audio tracks")
+                items.extend(found14)
+                rar14.unlink(missing_ok=True)
+
+        want_7_13 = [b for b in want if 7 <= b <= 13]
+        if want_7_13:
+            m713 = [n for n in zf.namelist() if "7-13.rar" in n.lower()]
+            if m713:
+                rar713 = bundle_tmp / "cam7_13.rar"
+                print(f"Unpacking {m713[0]}...")
+                _stream_zip_member(zf, m713[0], rar713)
+                rf_outer = rarfile.RarFile(str(rar713))
+                outer_names = rf_outer.namelist()
+                for b in want_7_13:
+                    pat = re.compile(rf"Cam\s*{b}\.(?:rar|zip)$", re.IGNORECASE)
+                    matches = [n for n in outer_names if pat.search(n.replace("\\", "/"))]
+                    if not matches:
+                        print(f"WARN: Cam {b} archive not found inside 7-13.rar")
+                        continue
+                    inner_name = matches[0]
+                    inner_ext = Path(inner_name).suffix.lower()
+                    inner_path = bundle_tmp / f"cam{b}{inner_ext}"
+                    inner_path.write_bytes(rf_outer.read(inner_name))
+
+                    # Cam 11 is triple-nested (Cam 11.rar -> Cambridge IELTS 11.rar)
+                    if b == 11:
+                        rf11 = rarfile.RarFile(str(inner_path))
+                        sub_rars = [n for n in rf11.namelist() if n.lower().endswith(".rar")]
+                        if sub_rars:
+                            sub_path = bundle_tmp / "cam11_inner.rar"
+                            sub_path.write_bytes(rf11.read(sub_rars[0]))
+                            inner_path.unlink(missing_ok=True)
+                            inner_path = sub_path
+
+                    found_b = _extract_archive_mp3s(b, inner_path, bundle_tmp / f"book{b:02d}")
+                    print(f"Cam {b}: found {len(found_b)} audio tracks")
+                    items.extend(found_b)
+                    inner_path.unlink(missing_ok=True)
+                rar713.unlink(missing_ok=True)
     return items
 
 
@@ -488,10 +651,33 @@ def transcribe_track(model: WhisperModel, pipeline: BatchedInferencePipeline | N
 
 
 def rebuild_index(out_dir: Path, books: list[int], missing_notes: dict[str, str]):
+    # Merge requested books with any existing camXX folders in out_dir (and existing index notes)
+    all_books = set(books)
+    for d in out_dir.glob("cam[0-9][0-9]"):
+        if d.is_dir():
+            try:
+                all_books.add(int(d.name[3:]))
+            except ValueError:
+                pass
+    idx_path = out_dir / "index.json"
+    existing_reasons: dict[str, str] = {}
+    if idx_path.is_file():
+        try:
+            old_idx = json.loads(idx_path.read_text(encoding="utf-8"))
+            for bobj in old_idx.get("books", []):
+                all_books.add(int(bobj["book"]))
+                for tobj in bobj.get("tests", []):
+                    for pobj in tobj.get("parts", []):
+                        if pobj.get("missing") and pobj.get("reason"):
+                            existing_reasons[pobj["id"]] = pobj["reason"]
+        except Exception:
+            pass
+    merged_reasons = {**existing_reasons, **missing_notes}
+
     book_entries = []
     total_tracks = 0
     total_segments = 0
-    for b in sorted(set(books)):
+    for b in sorted(all_books):
         bdir = out_dir / f"cam{b:02d}"
         tests_map: dict[int, list[dict]] = {}
         for t in range(1, 5):
@@ -524,7 +710,7 @@ def rebuild_index(out_dir: Path, books: list[int], missing_notes: dict[str, str]
                         "segmentCount": 0,
                         "practiceSegmentCount": 0,
                         "missing": True,
-                        "reason": missing_notes.get(tid, "Audio file not found in source archive"),
+                        "reason": merged_reasons.get(tid, "Audio file not found in source archive"),
                     })
             tests_map[t] = parts
         book_entries.append({
@@ -541,13 +727,14 @@ def rebuild_index(out_dir: Path, books: list[int], missing_notes: dict[str, str]
         "books": book_entries,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    idx_path = out_dir / "index.json"
-    idx_path.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_idx = out_dir / "index.json.tmp"
+    tmp_idx.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_idx.replace(idx_path)
     return index
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Convert Cambridge IELTS 15-19 audio to IELTS Hub pack")
+    ap = argparse.ArgumentParser(description="Convert Cambridge IELTS 7-19 audio to IELTS Hub pack")
     ap.add_argument("--cam-dir", required=True, help="Path to /home/huy/Documents/CAM")
     ap.add_argument("--out-dir", required=True, help="Output ielts-pack directory")
     ap.add_argument("--books", type=int, nargs="+", default=[15, 16, 17, 18, 19])
@@ -558,6 +745,7 @@ def main():
     ap.add_argument("--batch-size", type=int, default=8, help="BatchedInferencePipeline batch size (0 disables)")
     ap.add_argument("--no-compress", action="store_true", help="Copy original MP3 without re-encoding")
     ap.add_argument("--force", action="store_true", help="Re-process existing tracks")
+    ap.add_argument("--dry-run", action="store_true", help="Discover tracks only without loading Whisper")
     args = ap.parse_args()
 
     cam_dir = Path(args.cam_dir)
@@ -565,16 +753,23 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     device = args.device
-    if device == "cuda" and ctranslate2.get_cuda_device_count() == 0:
-        print("WARN: CUDA device not detected, falling back to CPU.")
-        device = "cpu"
-    compute_type = args.compute_type or ("int8_float16" if device == "cuda" else "int8")
-    print(f"Using Whisper model={args.model} device={device} compute_type={compute_type} mp3_encode={CAN_ENCODE_MP3}")
+    if not args.dry_run:
+        if device == "cuda" and ctranslate2.get_cuda_device_count() == 0:
+            print("WARN: CUDA device not detected, falling back to CPU.")
+            device = "cpu"
+        compute_type = args.compute_type or ("int8_float16" if device == "cuda" else "int8")
+        print(f"Using Whisper model={args.model} device={device} compute_type={compute_type} mp3_encode={CAN_ENCODE_MP3}")
+    else:
+        compute_type = ""
 
     with tempfile.TemporaryDirectory(prefix="cam_import_") as tmp_str:
         tmp = Path(tmp_str)
         discovered: list[dict] = []
+        if any(7 <= b <= 14 for b in args.books):
+            discovered.extend(find_cam7_14_books(cam_dir, tmp, args.books))
         for b in args.books:
+            if 7 <= b <= 14:
+                continue
             finder = FINDERS.get(b)
             if not finder:
                 print(f"WARN: No finder implemented for Cam {b}, skipping.")
@@ -583,7 +778,13 @@ def main():
             print(f"Cam {b}: found {len(found)} audio tracks")
             discovered.extend(found)
 
-        discovered.sort(key=lambda x: (x["book"], x["test"], x["part"]))
+        # Deduplicate cleanly by (book, test, part)
+        deduped: dict[tuple[int, int, int], dict] = {}
+        for item in discovered:
+            key = (item["book"], item["test"], item["part"])
+            if key not in deduped:
+                deduped[key] = item
+        discovered = [deduped[k] for k in sorted(deduped)]
 
         # Track missing expected slots
         present_ids = {f"cam{x['book']:02d}_t{x['test']}_p{x['part']}" for x in discovered}
@@ -595,6 +796,15 @@ def main():
                     if tid not in present_ids:
                         missing_notes[tid] = "Missing from source archive"
                         print(f"  MISSING: {tid}")
+
+        if args.dry_run:
+            counts: dict[int, int] = {}
+            for item in discovered:
+                counts[item["book"]] = counts.get(item["book"], 0) + 1
+            print(f"DRY RUN SUMMARY: {len(discovered)} total tracks across {len(counts)} books:")
+            for b in sorted(counts):
+                print(f"  Cam {b}: {counts[b]}/16")
+            return
 
         todo = []
         for item in discovered:
@@ -615,8 +825,13 @@ def main():
             pipeline = BatchedInferencePipeline(model=model) if args.batch_size > 0 else None
             print(f"Loaded model in {time.time() - t0:.1f}s (batch_size={args.batch_size})")
 
+            prev_book = None
             for i, item in enumerate(todo, start=1):
                 b, t, p = item["book"], item["test"], item["part"]
+                if prev_book is not None and b != prev_book:
+                    idx = rebuild_index(out_dir, args.books, missing_notes)
+                    print(f"  [index refreshed after Cam {prev_book}: {idx['totalTracks']} total tracks]", flush=True)
+                prev_book = b
                 tid = f"cam{b:02d}_t{t}_p{p}"
                 bdir = out_dir / f"cam{b:02d}"
                 mp = bdir / f"t{t}_p{p}.mp3"

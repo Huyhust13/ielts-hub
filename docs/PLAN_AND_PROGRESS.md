@@ -1,0 +1,82 @@
+# IELTS Hub — Kế hoạch & Theo dõi tiến độ
+
+> **Mục tiêu:** **Overall 6.5** (điểm tháng 5: `R 7.0 | L 6.0 | W 6.0 | S 5.5` → mục tiêu giữ `R 7.0`, `W 6.0`; nâng **`L 6.0 → 6.5+`** và **`S 5.5 → 6.0+`**).
+> **Chiến lược Speaking:** *Simple & Fluent* — dùng thì cơ bản, chia đúng thì, từ vựng B1–B2 thông dụng, nói trôi chảy không ngập ngừng.
+> **Kho đề:** Cambridge IELTS **7–19** (tự convert local 100%, **0 đồng API quota**).
+
+---
+
+## Tổng quan tiến độ
+
+| Chặng | Nội dung | Trạng thái | Ghi chú |
+|---|---|---|---|
+| **Chặng 1** | Fork repo, Migration Streak, GPU convert Cam 15–19, Listening Dictation Studio | `[x]` Hoàn tất | `8eff415` · 77 tracks / 266 MB · 54/54 tests pass |
+| **Dữ liệu Cam 7–14** | Convert audio Cam 7–14 (128 tracks) bằng GPU local `faster-whisper` | `[~]` Đang chạy nền | **0 quota API** — NVIDIA T1200 (`data/cam7_14_convert.log`, ~55–65 phút) |
+| **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
+| **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam 7–19 PDF + Reading Tracker | `[ ]` Chờ triển khai | Local OCR offline (**0 quota**) cho đề Speaking/Writing/Chart |
+| **Chặng 4** | AI Speaking Mode B (Realtime Voice qua Gemini Live API) + Go-Live thay `english-hub` | `[ ]` Chờ triển khai | Swap port `8090` / Tailscale Funnel trên Raspberry Pi |
+
+---
+
+## Chặng 1 — Nền móng & Listening Dictation Studio (Cam 15–19) `[x]`
+
+- [x] Fork độc lập sang `/home/huy/Code/04_Personal/ielts-hub` (giữ nguyên `english-shadowing-app`).
+- [x] Thiết kế Migration #4 (`dictation_progress`, `dictation_sessions`, `speaking_sessions`, `reading_logs`).
+- [x] Bảo toàn streak 100%: gộp `sessions` cũ + `dictation_sessions` → `listening`; `speaking` dùng `speaking_since` (giống `vocab_since`).
+- [x] Thêm CLI `python -m hub import-from-hub` copy user, password hash, streak, Anki, Telegram, Push, keys.
+- [x] Pipeline GPU `tools/cam_importer/convert.py` (`medium.en`, `int8_float16`, `BatchedInferencePipeline`, `unrar-cffi`, xuất MP3 mono 64kbps).
+- [x] Convert xong **Cam 15–19**: `77/80` tracks (Cam 17 T4 P2–4 thiếu trong file zip gốc, đã gắn cờ `missing`), `4,493` câu luyện tập, `266 MB`, `0` hallucination.
+- [x] Xây `/listening` với 3 chế độ (*Full Dictation*, *Cloze*, *Shadow/Read aloud*), tag lỗi nghe, tra từ + lưu Anki 1 chạm.
+- [x] Tests: `54/54` passed + Flask smoke check pass.
+
+---
+
+## Mở rộng dữ liệu — Cam 7–14 (Audio GPU + OCR PDF scan)
+
+- **Kiểm tra chi phí quota:** **0 đồng / 0 quota API** cho cả phần Audio lẫn phần OCR PDF scan (chạy 100% local trên máy cá nhân).
+- [x] Khảo sát `BỘ ĐỀ CAMBRIDGE IELTS 7_14.zip` (`Cambridge IELTS 14.rar` + `CAMBRIDGE IELTS 7-13.rar` lồng 2–3 lớp).
+- [x] Mở rộng `tools/cam_importer/convert.py` hỗ trợ đủ parser Cam 7–14 (đặc biệt: Cam 7/8/13 quy đổi `CD+Track`, Cam 12 `Test 5–8 → Test 1–4`, Cam 13 lọc `__MACOSX`, Cam 11 loại trùng).
+- [x] Verify `--dry-run` đủ `128/128` tracks (`16` tracks × 8 cuốn Cam 7–14).
+- [~] Đang chạy nền conversion Cam 7–14 (`data/cam7_14_convert.log`, bắt đầu `[1/128] cam07_t1_p1`), tự cập nhật `index.json` sau mỗi cuốn.
+- [ ] *(Thuộc Chặng 3)* Chạy OCR local offline (`rapidocr-onnxruntime` / `pymupdf`) để trích đề **Speaking Part 1–3**, **Writing Task 1/2 + ảnh biểu đồ**, và **Answer Keys** từ PDF scan Cam 7–19 (**0 quota**).
+
+---
+
+## Chặng 2 — AI Speaking Coach (Mode A: Push-to-Talk) `[x]`
+
+Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5**, không nhồi từ khó C1–C2, chi phí **0 đồng** (Gemini Free Tier + Groq Free Tier + `edge-tts` + Ollama tùy chọn + chế độ tự luyện offline không cần API key).
+
+- [x] Migration #5: bảng `mistake_log` (gom lỗi thì/ngữ pháp từ cả Speaking & Writing, đếm số lần lặp lại).
+- [x] Config & deps: thêm `edge-tts>=7.0`, nâng `MAX_CONTENT_LENGTH = 12 MB`, biến môi trường `GEMINI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_URL`.
+- [x] `hub/speaking_bank.py`: ngân hàng đề curated (8 chủ đề Warm-up, 6 bộ Tense Reflex Drill, 12 bộ Part 1–2–3 Mock).
+- [x] `hub/tts_service.py`: giọng Anh-Anh (`en-GB-SoniaNeural`) qua `edge-tts` có cache MP3 trên đĩa (fallback `speechSynthesis`).
+- [x] `hub/ai_provider.py`: đo WPM/ngập ngừng/pause thuần Python + Groq Whisper STT + Gemini Flash multimodal + fallback tự động Groq LLM / Ollama + prompt ép luật *Simple & Fluent 6.5*.
+- [x] `hub/speaking_service.py` + `hub/routes/speaking.py` (`/api/speaking/*`).
+- [x] Giao diện `/speaking` (`web/speaking.html`, `speaking-studio.css`, `speaking-studio.js`): 3 chế độ, timer Part 2 (1p chuẩn bị + 2p nói), nút *Re-speak* bản sửa, *Save to Anki*, lịch sử buổi nói & Sổ lỗi thì.
+- [x] Cập nhật `/today` thành **4 habit cards** (Vocab, Writing/Practice, Listening, Speaking) + hàng Speaking trên heatmap 14 ngày.
+- [x] Bộ test `test_speaking.py` & `test_cam_importer.py` + smoke check (`61/61` passed).
+
+---
+
+## Chặng 3 — Writing ↔ Speaking Bridge + Local OCR + Reading Tracker `[ ]`
+
+- [ ] Nâng cấp `/practice`:
+  - **Write-to-Speak:** viết câu trả lời nháp → AI sửa đúng thì & đơn giản hóa → rút 3–4 bullet → nhảy thẳng sang `/speaking` nói lại.
+  - **Writing Task 1 & 2 (Cam 7–19):** đếm chữ, timer, chấm theo rubric giữ vững 6.0–6.5.
+  - **Use Today's Anki Words:** kéo 3–5 từ Anki hôm nay để đặt câu.
+  - **Unified Mistake Log:** xem chung lỗi từ cả Speaking & Writing.
+- [ ] Script local OCR (`tools/cam_importer/extract_pdfs.py`, **0 quota**) trích Speaking/Writing prompts + crop ảnh biểu đồ Task 1 PNG từ PDF scan Cam 7–19.
+- [ ] Giao diện **Reading Maintenance Tracker** (dùng bảng `reading_logs` đã có) theo dõi số câu đúng 1–2 lần/tuần để giữ Reading 7.0.
+
+---
+
+## Chặng 4 — AI Speaking Mode B (Realtime Voice) & Go-Live `[ ]`
+
+- [ ] Endpoint cấp ephemeral token backend cho **Gemini Live API** (`v1alpha`, `auth_tokens`).
+- [ ] Giao diện gọi thoại realtime trực tiếp trên trình duyệt qua WebSocket (`BidiGenerateContentConstrained`), ngắt lời tự nhiên, cuối buổi tự gửi transcript chấm tổng kết theo rubric *Simple & Fluent 6.5*.
+- [ ] Cutover production trên Raspberry Pi (`huy@english.nvh`):
+  1. Backup DB `english-hub` đang chạy.
+  2. `rsync` code `ielts-hub` + `data/ielts-pack/` (đủ Cam 7–19).
+  3. Chạy `python -m hub import-from-hub --source-db ~/.local/share/english-hub/data/hub.db --source-data-dir ~/.local/share/english-hub/data --username <you> --copy-keys`.
+  4. Chạy `deploy/install-hub.sh --replace-old` để thay `english-hub.service` trên cổng `8090` / link Tailscale Funnel cũ.
+  5. Cập nhật `GEMINI_API_KEY` và `GROQ_API_KEY` trong `~/.config/ielts-hub/hub.env` và restart service.
