@@ -1,0 +1,264 @@
+/* Dedicated Cambridge Reading Studio (split-screen IELTS layout, dark/light aware) */
+.rd-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.rd-pill {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rd-pill:hover { border-color: var(--accent); }
+.rd-pill.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.rd-select {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.84rem;
+  font-family: inherit;
+}
+
+.rd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  margin-bottom: 14px;
+}
+.rd-toolbar .spacer { flex: 1; }
+.rd-clock {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 0.96rem;
+  min-width: 56px;
+}
+
+/* Split-screen exam layout */
+.rd-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 980px) {
+  .rd-split {
+    grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.95fr);
+    align-items: start;
+  }
+  .rd-pane {
+    max-height: 76vh;
+    overflow-y: auto;
+  }
+}
+.rd-pane {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--surface);
+}
+.rd-passage-title {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+}
+.rd-text-body {
+  font-size: 0.97rem;
+  line-height: 1.72;
+}
+.rd-para {
+  margin: 0 0 12px;
+}
+.rd-word {
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.rd-word:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.rd-hl {
+  background: rgba(255, 224, 102, 0.55);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+:root[data-theme="dark"] .rd-hl {
+  background: rgba(245, 190, 40, 0.35);
+}
+
+.rd-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rd-page-img {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  display: block;
+  transform-origin: top left;
+}
+.rd-questions-text {
+  white-space: pre-wrap;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* Answer sheet */
+.rd-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.rd-qchip {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rd-qchip:hover { border-color: var(--accent); }
+
+.rd-ans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.rd-ans-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.rd-ans-cell.active { border-color: var(--accent); }
+.rd-ans-cell.ok {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+}
+.rd-ans-cell.miss {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+.rd-qnum {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  min-width: 22px;
+  color: var(--muted);
+}
+.rd-ans-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.84rem;
+  padding: 3px 2px;
+}
+.rd-ans-input:focus { outline: none; }
+
+.rd-grade-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1.5px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 40%, var(--surface));
+}
+.rd-grade-box[hidden] { display: none; }
+.rd-key-img {
+  width: 100%;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #fff;
+  margin-top: 10px;
+}
+.rd-band-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+  color: var(--success);
+}
+.rd-band-badge.low {
+  background: color-mix(in srgb, #F5B301 22%, var(--surface));
+  color: #B47100;
+}
+
+.rd-weak-chip {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.74rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rd-weak-chip.active {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  font-weight: 600;
+}
+
+.rd-log-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.rd-log-row:last-child { border-bottom: none; }
+.rd-log-meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+/* Dictionary popover */
+.rd-pop {
+  position: fixed;
+  z-index: 60;
+  width: min(320px, calc(100vw - 24px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+}
+.rd-pop[hidden] { display: none; }
+.rd-pop-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rd-pop-word { font-size: 1.05rem; font-weight: 700; }
+.rd-pop-ipa { font-size: 0.8rem; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+.rd-pop-def { font-size: 0.84rem; line-height: 1.45; margin: 6px 0 10px; }

@@ -14,6 +14,7 @@
 | **Dữ liệu Cam 7–14** | Convert audio Cam 7–14 (128 tracks) bằng GPU local `faster-whisper` | `[x]` Hoàn tất | **0 quota API** · Đủ **Cam 7–19**: `205` tracks / `12,513` câu / `712 MB` / `0` hallucination |
 | **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
 | **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam PDF + Reading Tracker | `[x]` Hoàn tất | 5-tab Studio · Cam 18–19 OCR (8 T1 + charts, 8 T2, 8 Sp) · 65/65 tests pass |
+| **Chặng 3.5** | Reading Studio chuyên biệt (`/reading`) + Writing Studio chuyên biệt (`/writing`) | `[x]` Hoàn tất | 12 đề Cam 16/18/19 (36 passages, 25 MB, auto-grade + key img) · 68/68 tests pass |
 | **Chặng 4** | AI Speaking Mode B (Realtime Voice qua Gemini Live API) + Go-Live thay `english-hub` | `[ ]` Chờ triển khai | Swap port `8090` / Tailscale Funnel trên Raspberry Pi |
 
 ---
@@ -69,6 +70,20 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
   - **Unified Mistake Log:** lọc chung `All | Speaking | Writing` từ bảng `mistake_log`.
 - [x] Script local OCR `tools/cam_importer/extract_pdfs.py` (CPU, **0 quota**) trích xong **Cam 18** (native text) & **Cam 19** (RapidOCR scanned PDF): `8` Task 1 + 8 ảnh biểu đồ PNG + `8` Task 2 + `8` Speaking cues.
 - [x] Tests: `test_practice_studio.py` + smoke check (`65/65` passed).
+
+---
+
+## Chặng 3.5 — Reading Studio (`/reading`) & Writing Studio (`/writing`) `[x]`
+
+- [x] `tools/cam_importer/extract_reading.py` (CPU, **0 quota**) đã trích **12 đề Reading hoàn chỉnh** (`36` passages, **`25 MB`**):
+  - **Cam 18** (`4/4` tests): hỗ trợ cả **Text Mode** (tra từ + lưu Anki + tô highlight vàng) lẫn **PDF Pages** + ảnh đáp án + `36–39/40` đáp án auto-grade.
+  - **Cam 16 & Cam 19** (`8/8` tests): **PDF Pages** sắc nét (zoom `85% / 100% / 125%`) + ảnh đáp án + `34–40/40` đáp án auto-grade.
+  - *(Mở rộng sau: tăng `clip` OCR header từ `25%` → `35%` để lấy thêm Cam 15, Cam 17, và Cam 7–14.)*
+- [x] Backend [reading_pack.py](file:///home/huy/Code/04_Personal/ielts-hub/hub/reading_pack.py) + [reading.py](file:///home/huy/Code/04_Personal/ielts-hub/hub/routes/reading.py): ẩn đáp án trước khi chấm, chấm thông minh (`flavour / flavor`, `(food) consumption`, `string(s)`, `t`/`f`/`ng`), tự lưu vào `reading_logs`.
+- [x] Giao diện `/reading` ([reading.html](file:///home/huy/Code/04_Personal/ielts-hub/web/reading.html), `reading-studio.{css,js}`): chia đôi màn hình kiểu thi máy IELTS, timer `20m/60m`, bảng trả lời Q1–40 kèm chip `TRUE/FALSE/NOT GIVEN/YES/NO`, và Reading 7.0 Maintenance Log.
+- [x] Tách chuyên biệt `/writing` ([writing.html](file:///home/huy/Code/04_Personal/ielts-hub/web/writing.html), giữ `/practice` trả `200` cho link cũ), chuyển mặc định sang **Task 1 / Task 2**, giữ nguyên Daily Writing Log & History.
+- [x] Cập nhật nav: `Today | Vocab | Listening | Reading | Writing | Speaking | Guide` và thêm thẻ **Reading Studio (Hold 7.0)** trên `/today`.
+- [x] Tests: `test_reading.py` (`68/68` passed) + smoke check với bộ `data/ielts-pack/reading/` thật.
 
 ---
 

@@ -67,11 +67,12 @@ def test_pages_served(app, make_user):
     make_user("huy")
     c = app.test_client()
     login(c, "huy")
-    for path in ("/", "/listening", "/practice", "/speaking", "/shadowing", "/guide", "/settings",
+    for path in ("/", "/listening", "/reading", "/writing", "/practice", "/speaking", "/shadowing", "/guide", "/settings",
                  "/static/editor.js", "/static/editor.css",
                  "/static/dictation-studio.js", "/static/dictation-studio.css",
                  "/static/speaking-studio.js", "/static/speaking-studio.css",
-                 "/static/practice-studio.js", "/static/practice-studio.css"):
+                 "/static/practice-studio.js", "/static/practice-studio.css",
+                 "/static/reading-studio.js", "/static/reading-studio.css"):
         assert c.get(path).status_code == 200, path
 
 

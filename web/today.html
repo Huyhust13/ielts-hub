@@ -139,14 +139,14 @@
 
     <article class="card act" id="actPractice">
       <div class="act-head">
-        <div><div class="act-step">2 · Practice</div><div class="act-name">Writing &amp; sentences</div></div>
+        <div><div class="act-step">2 · Writing</div><div class="act-name">Task 1/2 &amp; sentences</div></div>
         <div class="check" aria-hidden="true">✓</div>
       </div>
       <div class="act-stat mono" id="practiceStat">–</div>
-      <div class="act-detail" id="practiceDetail">Write sentences or essay paragraphs, then tick it off.</div>
+      <div class="act-detail" id="practiceDetail">Write Task 1/2, Write-to-Speak, or Anki sentences.</div>
       <div class="act-foot">
         <span class="act-streak" id="practiceStreak"></span>
-        <a class="btn primary small" id="practiceBtn" href="/practice">Practise</a>
+        <a class="btn primary small" id="practiceBtn" href="/writing">Open Writing</a>
       </div>
     </article>
 
@@ -176,6 +176,12 @@
       </div>
     </article>
   </section>
+
+  <a class="card guide-link" href="/reading" style="margin-bottom:14px">
+    <span class="guide-ic" aria-hidden="true">📚</span>
+    <span><b>Reading Studio (Cam 15–19 · Hold Band 7.0)</b><br><span class="muted small" id="readingCardMeta">Split-screen passages, interactive answer sheet &amp; auto-grading.</span></span>
+    <span class="guide-arrow" aria-hidden="true">→</span>
+  </a>
 
   <a class="card guide-link" href="/guide">
     <span class="guide-ic" aria-hidden="true">📖</span>
@@ -252,7 +258,7 @@
 
   function renderStreak(left) {
     var s = data.streak;
-    var names = { vocab: "vocab", practice: "practice", listening: "listening dictation", speaking: "AI speaking", shadow: "listening" };
+    var names = { vocab: "vocab", practice: "writing", listening: "listening dictation", speaking: "AI speaking", shadow: "listening" };
     var todo = left.map(function (k) { return names[k]; }).join(", ");
     document.getElementById("fullStreak").textContent = String(s.current);
     document.getElementById("streakCard").setAttribute("data-status", s.todayStatus);
@@ -336,7 +342,7 @@
       pd.textContent = practiced ? "Logged today." : "Write or say sentences with an AI tutor, then log them.";
     }
     var pb = document.getElementById("practiceBtn");
-    pb.textContent = practiced ? "View notes" : "Practise";
+    pb.textContent = practiced ? "View notes" : "Open Writing";
     pb.className = practiced ? "btn small" : "btn primary small";
     document.getElementById("practiceStreak").textContent = streakText("practice");
 
@@ -366,7 +372,7 @@
     grid.innerHTML = "";
     var rows = [];
     if (vocabOn()) rows.push(["vocab", "Vocab"]);
-    rows.push(["practice", "Practice"], ["listening", "Listening"]);
+    rows.push(["practice", "Writing"], ["listening", "Listening"]);
     if (speakingOn()) rows.push(["speaking", "Speaking"]);
     rows.push(["streak", "Streak"]);
     rows.forEach(function (r) {
@@ -432,10 +438,22 @@
   document.getElementById("milestoneClose").addEventListener("click", function () {
     document.getElementById("milestone").hidden = true;
   });
+  function loadReadingMeta() {
+    Hub.api("GET", "/api/reading/logs").then(function (d) {
+      var st = d.stats || {};
+      if (st.totalLogs) {
+        document.getElementById("readingCardMeta").textContent =
+          st.totalLogs + " logged · Avg Band " + (st.avgBand || "–") +
+          (st.topWeakTypes && st.topWeakTypes.length ? " · Weak: " + st.topWeakTypes.join(", ") : "");
+      }
+    }).catch(function () {});
+  }
+
   Hub.setupTheme();
   loadSummary().then(loadDue).catch(function (e) {
     document.getElementById("fullStreakSub").textContent = "Couldn't reach the server: " + e.message;
   });
+  loadReadingMeta();
   // Refresh when coming back to the tab (e.g. after studying on another device).
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") loadSummary().then(loadDue);

@@ -7,7 +7,8 @@
     { href: "/", label: "Today" },
     { href: "/vocab", label: "Vocab" },
     { href: "/listening", label: "Listening" },
-    { href: "/practice", label: "Practice" },
+    { href: "/reading", label: "Reading" },
+    { href: "/writing", label: "Writing" },
     { href: "/speaking", label: "Speaking" },
     { href: "/guide", label: "Guide", wideOnly: true }  // phones: linked from Today and Settings
   ];

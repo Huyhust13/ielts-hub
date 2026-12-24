@@ -22,7 +22,7 @@ LATE_LIMIT = datetime.timedelta(hours=3)  # if the server was down longer than t
 NAMES = {
     "vocab": "vocab",
     "listening": "listening dictation",
-    "practice": "writing/practice",
+    "practice": "writing",
     "speaking": "AI speaking",
 }
 

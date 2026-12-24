@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reading Studio · IELTS Hub</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F6FD1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/reading-studio.css">
+</head>
+<body class="hub">
+<nav id="appNav"></nav>
+<div class="wrap">
+
+  <header class="page-head">
+    <div>
+      <h1>Reading Studio</h1>
+      <p>Cambridge Academic Reading · Goal: <b>Hold Band 7.0</b> · Click words in Text Mode to save to Anki, or view crisp PDF pages.</p>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+  </header>
+
+  <section class="card" style="margin-bottom:14px">
+    <div class="rd-nav-bar" style="margin-bottom:8px">
+      <div id="rdBookTabs" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      <select class="rd-select" id="rdTestSel" aria-label="Choose test"></select>
+    </div>
+    <div class="rd-nav-bar" style="margin-bottom:0">
+      <button class="rd-pill active" type="button" data-rd-p="p1">Passage 1 (Q1–13)</button>
+      <button class="rd-pill" type="button" data-rd-p="p2">Passage 2 (Q14–26)</button>
+      <button class="rd-pill" type="button" data-rd-p="p3">Passage 3 (Q27–40)</button>
+      <button class="rd-pill" type="button" data-rd-p="full">Full Test (Q1–40)</button>
+    </div>
+  </section>
+
+  <section class="card" id="rdEmptyState" hidden>
+    <p class="muted" style="margin:0;text-align:center;padding:24px 0">No Cambridge Reading pack found yet. Run <code>tools/cam_importer/extract_reading.py</code> to extract Reading passages &amp; answer keys.</p>
+  </section>
+
+  <section id="rdStage">
+    <div class="rd-toolbar">
+      <span class="rd-clock" id="rdTimerClock">20:00</span>
+      <button class="btn small" id="rdTimerToggle" type="button">Start timer</button>
+      <button class="btn small" id="rdTimerReset" type="button">Reset</button>
+      <span class="spacer"></span>
+      <button class="rd-pill" id="rdViewText" type="button">Text mode</button>
+      <button class="rd-pill" id="rdViewPdf" type="button">PDF pages</button>
+      <button class="btn small" id="rdHlBtn" type="button" hidden>Highlight selection</button>
+      <select class="rd-select" id="rdZoomSel" aria-label="PDF zoom" hidden>
+        <option value="85">85%</option>
+        <option value="100" selected>100%</option>
+        <option value="125">125%</option>
+      </select>
+    </div>
+
+    <div class="rd-split">
+      <div class="rd-pane" id="rdPassagePane"></div>
+      <div class="rd-pane">
+        <h3 style="margin:0 0 8px">Questions &amp; Answer Sheet</h3>
+        <div class="rd-questions-text" id="rdQuestionsText" hidden></div>
+        <div class="rd-quick-chips" id="rdQuickChips"></div>
+        <div class="rd-ans-grid" id="rdAnsGrid"></div>
+        <div class="rd-nav-bar" style="margin-bottom:6px">
+          <button class="btn primary small" id="rdGradeBtn" type="button">Submit &amp; Auto-Grade</button>
+          <button class="btn small" id="rdShowKeyBtn" type="button" hidden>Show official key</button>
+          <label class="muted small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+            <input type="checkbox" id="rdAutoLogChk" checked> Save to Reading log
+          </label>
+        </div>
+        <div class="rd-grade-box" id="rdGradeBox" hidden>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <b id="rdGradeScore"></b>
+            <span class="rd-band-badge" id="rdGradeBand"></span>
+          </div>
+        </div>
+        <img class="rd-key-img" id="rdKeyImg" alt="Official Reading Answer Key" hidden>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2 style="margin-top:0">Reading 7.0 Maintenance Log</h2>
+    <p class="small" style="font-weight:600;margin:0 0 10px" id="rdStats">Target: Hold 7.0</p>
+    <div class="rd-nav-bar">
+      <span class="muted small">Weak types:</span>
+      <div id="rdWeakChips" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+    </div>
+    <div class="rd-nav-bar">
+      <select class="rd-select" id="rdManBook" aria-label="Book"></select>
+      <select class="rd-select" id="rdManTest" aria-label="Test">
+        <option value="1">Test 1</option>
+        <option value="2">Test 2</option>
+        <option value="3">Test 3</option>
+        <option value="4">Test 4</option>
+      </select>
+      <select class="rd-select" id="rdManPassage" aria-label="Passage">
+        <option value="full" data-total="40">Full Test (40q)</option>
+        <option value="p1" data-total="13">Passage 1 (13q)</option>
+        <option value="p2" data-total="13">Passage 2 (13q)</option>
+        <option value="p3" data-total="14">Passage 3 (14q)</option>
+      </select>
+      <input class="rd-select mono" id="rdManCorrect" type="number" min="0" max="40" value="30" style="width:74px" aria-label="Correct count">
+      <input class="rd-select" id="rdManNotes" style="flex:1;min-width:160px" placeholder="Manual log note (e.g. paper test / Cam 7–14)…">
+      <button class="btn primary small" id="rdManSubmit" type="button">Log score</button>
+    </div>
+    <div id="rdLogsList" style="margin-top:8px"></div>
+  </section>
+
+</div>
+
+<div class="rd-pop" id="rdPop" hidden role="dialog" aria-label="Word lookup">
+  <div class="rd-pop-head">
+    <div>
+      <div class="rd-pop-word" id="rdPopWord"></div>
+      <div class="rd-pop-ipa" id="rdPopIpa"></div>
+    </div>
+    <button class="btn small" id="rdPopClose" type="button" aria-label="Close">×</button>
+  </div>
+  <div class="rd-pop-def" id="rdPopDef"></div>
+  <button class="btn primary small" id="rdPopSave" type="button" style="width:100%">+ Save to Anki</button>
+</div>
+
+<script src="/static/app.js"></script>
+<script src="/static/reading-studio.js"></script>
+</body>
+</html>

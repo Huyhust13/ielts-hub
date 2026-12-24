@@ -4,7 +4,7 @@
 
   var WEAK_TYPES = ["T/F/NG", "Y/N/NG", "Matching Headings", "Matching Info", "Summary", "MCQ"];
   var state = {
-    tab: "w2s",
+    tab: "writing",
     data: null,
     wTask: "task2",
     timerId: null,
@@ -582,15 +582,17 @@
         escapeHTML(state.lastVocab.text).replace(/\n/g, "<br>"), true);
     });
 
-    // Reading tracker
-    $("psReadPassage").addEventListener("change", function () {
-      var total = parseInt($("psReadPassage").selectedOptions[0].getAttribute("data-total"), 10) || 40;
-      $("psReadCorrect").max = String(total);
-      if (parseInt($("psReadCorrect").value, 10) > total) $("psReadCorrect").value = String(total);
-      previewBand();
-    });
-    $("psReadCorrect").addEventListener("input", previewBand);
-    $("psReadSubmit").addEventListener("click", submitReading);
+    // Reading tracker (present only on legacy practice.html; moved to /reading)
+    if ($("psReadPassage")) {
+      $("psReadPassage").addEventListener("change", function () {
+        var total = parseInt($("psReadPassage").selectedOptions[0].getAttribute("data-total"), 10) || 40;
+        $("psReadCorrect").max = String(total);
+        if (parseInt($("psReadCorrect").value, 10) > total) $("psReadCorrect").value = String(total);
+        previewBand();
+      });
+      $("psReadCorrect").addEventListener("input", previewBand);
+      $("psReadSubmit").addEventListener("click", submitReading);
+    }
 
     // Mistakes filter
     document.querySelectorAll("[data-m-src]").forEach(function (b) {
@@ -605,15 +607,17 @@
   }
 
   function init() {
-    var bookSel = $("psReadBook");
-    for (var b = 19; b >= 7; b--) {
-      var opt = document.createElement("option");
-      opt.value = String(b);
-      opt.textContent = "Cam " + b;
-      bookSel.appendChild(opt);
+    if ($("psReadBook")) {
+      var bookSel = $("psReadBook");
+      for (var b = 19; b >= 7; b--) {
+        var opt = document.createElement("option");
+        opt.value = String(b);
+        opt.textContent = "Cam " + b;
+        bookSel.appendChild(opt);
+      }
+      renderWeakChips();
+      previewBand();
     }
-    renderWeakChips();
-    previewBand();
     bindEvents();
 
     api("GET", "/api/practice/prompts").then(function (d) {

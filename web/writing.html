@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Writing Studio · IELTS Hub</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F6FD1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/editor.css">
+<link rel="stylesheet" href="/static/practice-studio.css">
+<style>
+  .practice-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  .practice-main, .practice-side { min-width: 0; }
+  @media (min-width: 960px) {
+    .practice-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr); align-items: start; }
+    .practice-side #history { max-height: 74vh; overflow-y: auto; padding-right: 4px; }
+  }
+  .tick-card { display: flex; flex-direction: column; gap: 12px; }
+  .tick-card[data-done="1"] { border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
+  .tick-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .tick-head h2 { margin: 0; }
+  .tick-state { font-weight: 600; font-size: 0.88rem; color: var(--success); }
+  .streak-inline { color: var(--muted); font-size: 0.85rem; }
+  .note-label { font-size: 0.78rem; color: var(--muted); }
+  .tick-card .notes-input { min-height: 150px; max-height: 55vh; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dirty { font-size: 0.78rem; color: var(--muted); }
+  .hist-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-item .d { width: 70px; flex-shrink: 0; color: var(--muted); font-size: 0.74rem; padding-top: 3px; }
+  .hist-item .body { flex: 1; min-width: 0; line-height: 1.6; }
+  .hist-item .empty-note { color: var(--muted); font-style: italic; }
+  .hist-item .edit { flex-shrink: 0; align-self: flex-start; }
+</style>
+</head>
+<body class="hub">
+<nav id="appNav"></nav>
+<div class="wrap">
+
+  <header class="page-head">
+    <div>
+      <h1>Writing Studio</h1>
+      <p>Goal: <b>Hold Band 6.0–6.5</b> · Task 1/2 essays, Write-to-Speak bridge, Anki sentence drill &amp; Mistake Log. Looking for Reading? <a href="/reading">Open Reading Studio</a>.</p>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+  </header>
+
+  <div class="practice-grid">
+    <div class="practice-main">
+      <section class="card" style="margin-bottom:16px">
+        <div class="ps-tabs">
+          <button class="ps-tab active" type="button" data-ps-tab="writing">1 · Task 1 / Task 2</button>
+          <button class="ps-tab" type="button" data-ps-tab="w2s">2 · Write-to-Speak</button>
+          <button class="ps-tab" type="button" data-ps-tab="words">3 · Anki Sentences</button>
+          <button class="ps-tab" type="button" data-ps-tab="mistakes">4 · Mistake Log</button>
+        </div>
+        <div class="ps-warn" id="psAiHint" hidden>
+          AI evaluation needs <code>GEMINI_API_KEY</code> and/or <code>GROQ_API_KEY</code> (both free tier) in <code>hub.env</code>. You can still browse Cam prompts &amp; charts, use timers/word-counter, and jump to <code>/speaking</code> offline!
+        </div>
+
+        <!-- Tab 1: Writing Task 1 & 2 (default!) -->
+        <div class="ps-pane" id="psPane-writing">
+          <div class="ps-row">
+            <button class="ps-tab active" type="button" data-w-task="task2">Task 2 (250+ · 40m)</button>
+            <button class="ps-tab" type="button" data-w-task="task1">Task 1 (150+ · 20m)</button>
+            <select class="ps-select" id="psWritingPicker" aria-label="Choose a writing prompt"></select>
+          </div>
+          <img class="ps-chart-img" id="psWritingChart" alt="Task 1 chart" hidden>
+          <div class="ps-prompt-card" id="psWritingPrompt"></div>
+          <ul class="ps-checklist" id="psWritingChecklist"></ul>
+          <div class="ps-row">
+            <span class="mono small" id="psTimerClock" style="font-weight:700">40:00</span>
+            <button class="btn small" id="psTimerToggle" type="button">Start timer</button>
+            <button class="btn small" id="psTimerReset" type="button">Reset</button>
+            <span style="flex:1"></span>
+            <span class="ps-wc-low mono small" id="psWordCount">0 / 250+ words</span>
+          </div>
+          <textarea class="ps-textarea essay" id="psEssay" placeholder="Write your essay here…"></textarea>
+          <div class="ps-row" style="margin-top:10px">
+            <button class="btn primary small" id="psWritingRun" type="button">Evaluate (Hold 6.0–6.5)</button>
+          </div>
+          <div class="ps-result" id="psWritingResult" hidden>
+            <div class="ps-pills" id="psWritingBands"></div>
+            <div id="psWritingWarnings"></div>
+            <div class="ps-label">Strengths</div>
+            <ul class="ps-checklist" id="psWritingStrengths" style="color:var(--text)"></ul>
+            <div class="ps-label">Grammar &amp; Tense Fixes</div>
+            <div id="psWritingErrors"></div>
+            <div class="ps-label">Upgraded Paragraph (Clean Band 6.5)</div>
+            <div class="ps-rewrite" id="psWritingUpgrade"></div>
+            <p class="muted small" id="psWritingNext" style="margin:6px 0 10px"></p>
+            <button class="btn small" id="psWritingSaveNote" type="button">Save Essay to Today's Note &amp; Tick Done</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Write-to-Speak -->
+        <div class="ps-pane" id="psPane-w2s" hidden>
+          <div class="ps-row">
+            <select class="ps-select" id="psW2SPicker" aria-label="Pick a speaking question"></select>
+          </div>
+          <input class="ps-input-sm" id="psW2SQuestion" style="width:100%;margin-bottom:10px" placeholder="Or type any Speaking question…">
+          <textarea class="ps-textarea" id="psW2SDraft" placeholder="Write a simple draft answer first (don't worry about fancy words — focus on clear ideas & basic tenses)…"></textarea>
+          <div class="ps-row" style="margin-top:10px">
+            <button class="btn primary small" id="psW2SRun" type="button">Check Tenses &amp; Make Cue Bullets</button>
+            <button class="btn success small" id="psW2SSpeakBtn" type="button">🎙 Speak this now →</button>
+          </div>
+          <div class="ps-result" id="psW2SResult" hidden>
+            <div class="ps-label">Basic Tense &amp; Grammar Fixes</div>
+            <div id="psW2SErrors"></div>
+            <div class="ps-label">Simple Band 6.5 Spoken Version</div>
+            <div class="ps-rewrite" id="psW2SCorrected"></div>
+            <div class="ps-label">Cue Card Bullets (Speak from these — don't read!)</div>
+            <ul class="ps-bullets" id="psW2SBullets"></ul>
+            <p class="muted small" id="psW2STip" style="margin:4px 0 10px"></p>
+            <div class="ps-row" style="margin-bottom:0">
+              <button class="btn small" id="psW2SSaveNote" type="button">Append to Today's Note</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Today's Anki Words -->
+        <div class="ps-pane" id="psPane-words" hidden>
+          <p class="muted small" id="psWordHint" style="margin-top:0">Loading words from Anki…</p>
+          <div class="ps-pills" id="psWordChips"></div>
+          <input class="ps-input-sm" id="psCustomWords" style="width:100%;margin-bottom:10px" placeholder="Optional extra words (comma-separated)…">
+          <textarea class="ps-textarea" id="psVocabText" placeholder="Write 1–5 short, simple sentences using the selected words…"></textarea>
+          <div class="ps-row" style="margin-top:10px">
+            <button class="btn primary small" id="psVocabRun" type="button">Check Usage &amp; Tenses</button>
+          </div>
+          <div class="ps-result" id="psVocabResult" hidden>
+            <div id="psVocabItems"></div>
+            <p class="muted small" id="psVocabSummary" style="margin:8px 0 10px"></p>
+            <button class="btn small" id="psVocabSaveNote" type="button">Append to Today's Note</button>
+          </div>
+        </div>
+
+        <!-- Tab 4: Unified Mistake Log -->
+        <div class="ps-pane" id="psPane-mistakes" hidden>
+          <div class="ps-pills">
+            <button class="ps-tab active" type="button" data-m-src="all">All</button>
+            <button class="ps-tab" type="button" data-m-src="writing">Writing</button>
+            <button class="ps-tab" type="button" data-m-src="speaking">Speaking</button>
+          </div>
+          <div id="psMistakesList"></div>
+        </div>
+      </section>
+
+      <section class="card tick-card" id="tickCard">
+        <div class="tick-head">
+          <h2 id="editHeading">Daily Writing Log · Today</h2>
+          <div><span class="tick-state" id="tickState"></span> <span class="streak-inline" id="streakInline"></span></div>
+        </div>
+        <div class="note-label" id="noteLabel">Notes, corrections, phrases to reuse in Task 1/2 (optional)</div>
+        <div id="noteEditor"></div>
+        <div class="actions">
+          <button class="btn success" id="tickBtn" type="button">Mark today's writing done</button>
+          <button class="btn" id="saveNoteBtn" type="button" hidden>Save note</button>
+          <button class="btn danger" id="undoBtn" type="button" hidden>Undo done</button>
+          <button class="btn" id="backToday" type="button" hidden>Back to today</button>
+          <span class="dirty" id="dirty"></span>
+        </div>
+      </section>
+    </div>
+
+    <aside class="practice-side">
+      <section class="card">
+        <h2>Writing History</h2>
+        <div id="history"></div>
+      </section>
+    </aside>
+  </div>
+
+</div>
+<script src="/static/editor.js"></script>
+<script src="/static/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var practice = {};
+  var practiceStreak = 0;
+  var editingDate = null;
+  var savedNote = "";
+
+  var editor = RichText.mount($("noteEditor"), {
+    labelledBy: "noteLabel",
+    placeholder: "e.g. Task 2 free transport essay — fixed S-V agreement and added a clearer overview…",
+    onInput: function () { renderDirty(); }
+  });
+
+  function has(iso) { return Object.prototype.hasOwnProperty.call(practice, iso); }
+  function isDirty() { return editor.get() !== savedNote; }
+  function renderDirty() { $("dirty").textContent = has(editingDate) && isDirty() ? "Unsaved changes" : ""; }
+
+  function loadEditor(iso) {
+    editingDate = iso;
+    savedNote = has(iso) ? (practice[iso] || "") : "";
+    if (has(iso) || iso !== Hub.todayISO()) editor.set(savedNote);
+    render();
+  }
+
+  function render() {
+    var t = Hub.todayISO();
+    var isToday = editingDate === t;
+    var isDone = has(editingDate);
+    $("tickCard").setAttribute("data-done", isDone ? "1" : "0");
+    $("editHeading").textContent = isToday ? "Daily Writing Log · Today" : "Editing " + Hub.dateLabel(editingDate, { weekday: "short", month: "short", day: "numeric" });
+    $("tickState").textContent = isDone ? "✓ Done" : "";
+    $("tickBtn").hidden = isDone;
+    $("tickBtn").textContent = isToday ? "Mark today's writing done" : "Mark this day done";
+    $("saveNoteBtn").hidden = !isDone;
+    $("undoBtn").hidden = !isDone;
+    $("backToday").hidden = isToday;
+    var n = practiceStreak;
+    $("streakInline").textContent = n ? "🔥 " + n + " day" + (n === 1 ? "" : "s") + " in a row" : "";
+    renderDirty();
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var list = $("history");
+    list.innerHTML = "";
+    var days = Object.keys(practice).sort().reverse();
+    if (!days.length) {
+      list.innerHTML = '<div class="empty">No writing days yet.</div>';
+      return;
+    }
+    days.forEach(function (iso) {
+      var row = document.createElement("div");
+      row.className = "hist-item";
+      var d = document.createElement("div");
+      d.className = "d mono";
+      d.textContent = Hub.dateLabel(iso);
+      var body = document.createElement("div");
+      body.className = "body";
+      var note = document.createElement("div");
+      if (practice[iso]) {
+        note.className = "rich";
+        note.innerHTML = RichText.toHTML(practice[iso]);
+      } else {
+        note.className = "empty-note";
+        note.textContent = "Practised (no note)";
+      }
+      body.appendChild(note);
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn small edit";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", function () {
+        if (isDirty() && !confirmLeave()) return;
+        loadEditor(iso);
+        window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+        editor.focus();
+      });
+      row.appendChild(d);
+      row.appendChild(body);
+      row.appendChild(edit);
+      list.appendChild(row);
+      RichText.clamp(note);
+    });
+  }
+
+  var leaveArmed = false;
+  function confirmLeave() {
+    if (leaveArmed) { leaveArmed = false; return true; }
+    leaveArmed = true;
+    Hub.toast("You have unsaved changes. Tap again to discard them.", 3000);
+    setTimeout(function () { leaveArmed = false; }, 3000);
+    return false;
+  }
+
+  function load() {
+    return Hub.api("GET", "/api/summary").then(function (d) {
+      practice = d.practice;
+      practiceStreak = d.streak.perHabit.practice;
+      if (editingDate === null) loadEditor(Hub.todayISO());
+      else { savedNote = has(editingDate) ? (practice[editingDate] || "") : ""; render(); }
+    });
+  }
+
+  function save(done) {
+    var note = editor.get();
+    return Hub.api("PUT", "/api/practice/" + editingDate, done ? { done: true, note: note } : { done: false })
+      .then(function () {
+        if (done) { practice[editingDate] = note; savedNote = note; }
+        return load();
+      });
+  }
+
+  function busy(btn, p) {
+    btn.disabled = true;
+    return p.catch(function (e) { Hub.toast("Couldn't save: " + e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  $("tickBtn").addEventListener("click", function () {
+    busy(this, save(true).then(function () { Hub.toast("Writing logged — nice work!"); }));
+  });
+  $("saveNoteBtn").addEventListener("click", function () {
+    busy(this, save(true).then(function () { Hub.toast("Note saved."); }));
+  });
+  Hub.armed($("undoBtn"), "Remove this day?", function () {
+    busy($("undoBtn"), save(false).then(function () {
+      Hub.toast("Unmarked.");
+      savedNote = "";
+      if (editingDate !== Hub.todayISO()) { editor.set(""); loadEditor(Hub.todayISO()); }
+      else render();
+    }));
+  });
+  $("backToday").addEventListener("click", function () {
+    if (isDirty() && !confirmLeave()) return;
+    editor.set("");
+    loadEditor(Hub.todayISO());
+  });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (isDirty()) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  window.PracticeNotes = {
+    appendAndSave: function (htmlSnippet, tickDone) {
+      var cur = editor.get() || "";
+      var next = cur ? (cur + "<br><br>" + htmlSnippet) : htmlSnippet;
+      editor.set(next);
+      return save(tickDone !== false ? true : has(editingDate)).then(function () {
+        Hub.toast("Saved to writing log!");
+      }).catch(function (e) { Hub.toast("Couldn't save: " + e.message); });
+    }
+  };
+
+  Hub.setupTheme();
+  load().catch(function (e) { Hub.toast("Couldn't reach the server: " + e.message); });
+})();
+</script>
+<script src="/static/practice-studio.js"></script>
+</body>
+</html>
