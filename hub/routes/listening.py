@@ -1,7 +1,10 @@
 """Cambridge IELTS Listening Dictation Studio API under /api/listening/."""
+import datetime
+import zoneinfo
+
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
-from .. import ielts_pack as pack
+from .. import ielts_pack as pack, listening_exam_pack as lpack
 from ..db import get_db
 from ..security import login_required
 
@@ -30,6 +33,7 @@ def catalog():
         "books": cat.get("books", []),
         "progress": progress_map,
         "resumeTrack": resume,
+        "partTestTracks": lpack.available_part_tracks(current_app.config["IELTS_PACK_DIR"]),
     })
 
 
@@ -45,7 +49,42 @@ def get_track(track_id):
     out = dict(track)
     out["audioUrl"] = f"/api/listening/audio/{track_id}"
     out["progress"] = progress
+    out["partTest"] = lpack.load_part(current_app.config["IELTS_PACK_DIR"], track_id)
     return jsonify(out)
+
+
+@bp.post("/tracks/<track_id>/grade-part")
+def grade_part(track_id):
+    data = _json()
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    log_session = bool(data.get("logSession", True))
+    pack_dir = current_app.config["IELTS_PACK_DIR"]
+    try:
+        res = lpack.grade_part(pack_dir, track_id, answers)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    if res is None:
+        return jsonify(error="No question sheet found for this track."), 404
+
+    if log_session:
+        track = pack.load_track(pack_dir, track_id) or {}
+        tz = zoneinfo.ZoneInfo(g.user["timezone"])
+        today = datetime.datetime.now(tz).date().isoformat()
+        title = track.get("title") or track_id.upper()
+        try:
+            pack.add_session(get_db(), g.user["id"], {
+                "date": today,
+                "trackId": track_id,
+                "title": f"Part Test: {title}",
+                "mode": "part_test",
+                "segmentsDone": 10,
+                "accuracy": res["accuracy"],
+                "notes": f"Part {res['part']}: {res['correct']}/{res['total']}",
+            })
+        except ValueError:
+            pass
+
+    return jsonify(res)
 
 
 @bp.get("/audio/<track_id>")

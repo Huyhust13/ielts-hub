@@ -1111,7 +1111,7 @@
         box.appendChild(makeEl("div", "val", b.correct + "/" + b.total));
         if (att.skill === "listening" && b.trackId) {
           var a = makeEl("a", "small", "Practice Dictation →");
-          a.href = "/listening?track=" + encodeURIComponent(b.trackId);
+          a.href = "/listening?track=" + encodeURIComponent(b.trackId) + "&mode=dictation";
           a.style.display = "inline-block";
           a.style.marginTop = "4px";
           box.appendChild(a);

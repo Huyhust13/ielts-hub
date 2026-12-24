@@ -86,7 +86,12 @@
     // Dictionary popover
     popWord: "",
     popIpa: "",
-    popMeaning: ""
+    popMeaning: "",
+    // Part Test (Step 1 before Dictation)
+    partTestSet: {},
+    ptAnswers: {},
+    ptResult: null,
+    ptLastMissed: []
   };
 
   function $(id) { return document.getElementById(id); }
@@ -676,6 +681,13 @@
         row.className = "ds-part-row";
         var lbl = document.createElement("span");
         lbl.textContent = "Part " + p.part;
+        if (!p.missing && state.partTestSet[p.id]) {
+          var ptb = document.createElement("span");
+          ptb.className = "ds-pt-badge";
+          ptb.textContent = "10Q";
+          ptb.title = "Includes Cambridge 10-question sheet + answer key";
+          lbl.appendChild(ptb);
+        }
         row.appendChild(lbl);
         if (p.missing) {
           var badge = document.createElement("span");
@@ -794,11 +806,256 @@
     });
   }
 
+  function ptDraftKey(trackId) {
+    return "ielts-hub-pt-" + trackId;
+  }
+
+  function savePtDraft() {
+    if (!state.track) return;
+    try { localStorage.setItem(ptDraftKey(state.track.id), JSON.stringify(state.ptAnswers)); } catch (e) {}
+  }
+
+  function loadPtDraft(trackId) {
+    try {
+      var d = JSON.parse(localStorage.getItem(ptDraftKey(trackId)) || "null");
+      return (d && typeof d === "object") ? d : {};
+    } catch (e) { return {}; }
+  }
+
+  function clearPtDraft(trackId) {
+    try { localStorage.removeItem(ptDraftKey(trackId)); } catch (e) {}
+  }
+
+  function pausePtAudio() {
+    var el = $("dsPtAudio");
+    if (el && !el.paused) {
+      try { el.pause(); } catch (e) {}
+    }
+  }
+
+  function renderPartTestPages() {
+    var pt = state.track && state.track.partTest;
+    var host = $("dsPtPages");
+    if (!host) return;
+    host.innerHTML = "";
+    if (!pt) return;
+    var zoom = Number(($("dsPtZoom") && $("dsPtZoom").value) || 100);
+    (pt.pages || []).forEach(function (url) {
+      var img = document.createElement("img");
+      img.src = url;
+      img.alt = "Listening Part " + pt.part;
+      img.style.width = zoom + "%";
+      host.appendChild(img);
+    });
+  }
+
+  function updatePtCount() {
+    var pt = state.track && state.track.partTest;
+    if (!pt) return;
+    var done = 0;
+    for (var q = pt.qStart; q <= pt.qEnd; q++) {
+      if (String(state.ptAnswers[String(q)] || "").trim()) done++;
+    }
+    var total = pt.qEnd - pt.qStart + 1;
+    $("dsPtCount").textContent = done + " / " + total;
+  }
+
+  function renderPartTestSheet() {
+    var pt = state.track && state.track.partTest;
+    var empty = $("dsPtEmpty");
+    var body = $("dsPtBody");
+    if (!pt) {
+      empty.hidden = false;
+      body.hidden = true;
+      return;
+    }
+    empty.hidden = true;
+    body.hidden = false;
+    $("dsPtRangeLbl").textContent = "Questions " + pt.qStart + "–" + pt.qEnd;
+    renderPartTestPages();
+
+    var sheet = $("dsPtSheet");
+    sheet.innerHTML = "";
+    var inputs = [];
+    for (var q = pt.qStart; q <= pt.qEnd; q++) {
+      (function (qn, idx) {
+        var row = document.createElement("div");
+        row.className = "ds-pt-row";
+        var num = document.createElement("span");
+        num.className = "ds-pt-qnum";
+        num.textContent = qn + ".";
+        var inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "ds-pt-inp";
+        inp.setAttribute("autocomplete", "off");
+        inp.setAttribute("spellcheck", "false");
+        inp.value = state.ptAnswers[String(qn)] || "";
+        inp.addEventListener("input", function () {
+          state.ptAnswers[String(qn)] = inp.value;
+          updatePtCount();
+          savePtDraft();
+        });
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (idx + 1 < inputs.length) inputs[idx + 1].focus();
+            else checkPartAnswers();
+          }
+        });
+        inputs.push(inp);
+        row.appendChild(num);
+        row.appendChild(inp);
+        sheet.appendChild(row);
+      })(q, q - pt.qStart);
+    }
+    updatePtCount();
+    renderPartTestResult();
+  }
+
+  function renderPartTestResult() {
+    var box = $("dsPtResult");
+    var res = state.ptResult;
+    if (!res) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var gradable = (res.results || []).filter(function (r) { return r.gradable; });
+    var okCnt = gradable.filter(function (r) { return r.ok; }).length;
+    var totCnt = gradable.length;
+    var pct = totCnt ? Math.round((okCnt / totCnt) * 100) : 0;
+    $("dsPtScore").textContent = totCnt ? (okCnt + "/" + totCnt + " (" + pct + "%)") : "Manual check (use Key Image)";
+
+    state.ptLastMissed = (res.results || []).filter(function (r) { return r.gradable && !r.ok; });
+
+    var keyBtn = $("dsPtKeyBtn");
+    var keyImg = $("dsPtKeyImg");
+    if (res.keyImageUrl) {
+      keyBtn.hidden = false;
+      keyImg.src = res.keyImageUrl;
+      keyImg.hidden = true;
+      keyBtn.textContent = "Show Key Image";
+    } else {
+      keyBtn.hidden = true;
+      keyImg.hidden = true;
+    }
+
+    var wrap = $("dsPtTableWrap");
+    wrap.innerHTML = "";
+    var tbl = document.createElement("table");
+    tbl.className = "ds-pt-table";
+    var thead = document.createElement("thead");
+    var hr = document.createElement("tr");
+    ["Q", "Yours", "Key", ""].forEach(function (h) {
+      var th = document.createElement("th");
+      th.textContent = h;
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    var tb = document.createElement("tbody");
+    (res.results || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var tdQ = document.createElement("td");
+      tdQ.className = "mono";
+      tdQ.textContent = String(r.q);
+      var tdU = document.createElement("td");
+      tdU.textContent = r.user || "—";
+      var tdE = document.createElement("td");
+      tdE.textContent = r.expected || "(see key)";
+      var tdS = document.createElement("td");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ds-pt-toggle" + (r.gradable ? (r.ok ? " ok" : " bad") : "");
+      btn.textContent = r.gradable ? (r.ok ? "✓" : "✗") : "Manual";
+      btn.title = "Click to toggle Correct / Wrong";
+      btn.addEventListener("click", function () {
+        r.ok = r.gradable ? !r.ok : true;
+        r.gradable = true;
+        renderPartTestResult();
+      });
+      tdS.appendChild(btn);
+      tr.appendChild(tdQ);
+      tr.appendChild(tdU);
+      tr.appendChild(tdE);
+      tr.appendChild(tdS);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb);
+    wrap.appendChild(tbl);
+  }
+
+  function checkPartAnswers() {
+    if (!state.track || !state.track.partTest) return;
+    var btn = $("dsPtCheckBtn");
+    btn.disabled = true;
+    btn.textContent = "Checking…";
+    api("POST", "/api/listening/tracks/" + encodeURIComponent(state.track.id) + "/grade-part", {
+      answers: state.ptAnswers,
+      logSession: true
+    }).then(function (res) {
+      state.ptResult = res;
+      clearPtDraft(state.track.id);
+      renderPartTestResult();
+      loadSessions();
+      toast("Part " + res.part + ": " + res.correct + "/" + res.total + " — ready to dictate!", 3500);
+    }).catch(function (e) {
+      toast(e.message, 4000);
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = "Check Part Answers";
+    });
+  }
+
+  function renderMissedBanner() {
+    var b = $("dsMissedBanner");
+    if (!b) return;
+    if (!state.ptLastMissed || !state.ptLastMissed.length) {
+      b.hidden = true;
+      return;
+    }
+    b.hidden = false;
+    var parts = state.ptLastMissed.map(function (r) {
+      return "Q" + r.q + " (" + (r.expected || "?") + ")";
+    });
+    b.textContent = "Missed in Part Test — listen closely for: " + parts.join(" · ");
+  }
+
   function renderModeUI() {
-    var seg = currentSeg();
+    var isPT = state.mode === "part_test";
+    var ptPane = $("dsPartTestPane");
+    var sentCtrl = $("dsSentenceControls");
     var dictPane = $("dsDictationPane");
     var clozePane = $("dsClozePane");
     var shadowPane = $("dsShadowPane");
+
+    if (isPT) {
+      stopPlayback(true);
+      stopRecording();
+      ptPane.hidden = false;
+      sentCtrl.hidden = true;
+      dictPane.hidden = true;
+      clozePane.hidden = true;
+      shadowPane.hidden = true;
+      $("dsFeedback").hidden = true;
+      $("dsErrorTags").hidden = true;
+      $("dsJumpStrip").hidden = true;
+      document.querySelectorAll("[data-mode]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-mode") === "part_test");
+      });
+      renderPartTestSheet();
+      return;
+    }
+
+    pausePtAudio();
+    ptPane.hidden = true;
+    sentCtrl.hidden = false;
+    $("dsErrorTags").hidden = false;
+    $("dsJumpStrip").hidden = false;
+    renderMissedBanner();
+
+    var seg = currentSeg();
     dictPane.hidden = state.mode !== "dictation";
     clozePane.hidden = state.mode !== "cloze";
     shadowPane.hidden = state.mode !== "shadow";
@@ -996,8 +1253,9 @@
     if (autoPlay) playCurrent(false);
   }
 
-  function loadTrack(trackId) {
+  function loadTrack(trackId, forcedMode) {
     stopPlayback(true);
+    pausePtAudio();
     stopRecording();
     stopCompareAudio();
     closePopover();
@@ -1013,11 +1271,28 @@
       state.sessionDone = 0;
       state.sessionScores = [];
       state.recordings = {};
+      state.ptResult = null;
+      state.ptLastMissed = [];
+      state.ptAnswers = loadPtDraft(trackId);
       var pr = data.progress;
       if (pr) {
-        if (pr.mode) state.mode = pr.mode;
         (pr.completed || []).forEach(function (id) { state.completed[id] = true; });
         state.errorTags = Object.assign({}, pr.errorTags || {});
+      }
+      var hasCompletedDict = !!(pr && pr.completed && pr.completed.length > 0);
+      if (forcedMode) {
+        state.mode = forcedMode;
+      } else if (data.partTest && !hasCompletedDict) {
+        state.mode = "part_test";
+      } else if (pr && pr.mode) {
+        state.mode = pr.mode;
+      } else {
+        state.mode = "dictation";
+      }
+      var ptAudio = $("dsPtAudio");
+      if (ptAudio) {
+        ptAudio.src = data.partTest ? data.audioUrl : "";
+        if (data.partTest) ptAudio.load();
       }
       rebuildVisibleSegs(pr ? pr.lastSegIdx : undefined);
       var a = ensureAudio();
@@ -1037,12 +1312,16 @@
   function loadCatalog() {
     return api("GET", "/api/listening/catalog").then(function (cat) {
       state.catalog = cat;
+      state.partTestSet = {};
+      (cat.partTestTracks || []).forEach(function (tid) { state.partTestSet[tid] = true; });
       renderResume();
       renderLibrary();
       var params = new URLSearchParams(location.search);
       var reqTrack = params.get("track");
+      var reqMode = params.get("mode");
       if (reqTrack && /^cam\d{2}_t[1-4]_p[1-4]$/.test(reqTrack)) {
-        loadTrack(reqTrack);
+        var validMode = ["part_test", "dictation", "cloze", "shadow"].indexOf(reqMode) >= 0 ? reqMode : null;
+        loadTrack(reqTrack, validMode);
       }
     }).catch(function (e) {
       toast("Could not load catalog: " + e.message, 4000);
@@ -1137,6 +1416,37 @@
       }
     });
     $("dsLogBtn").addEventListener("click", logSession);
+
+    $("dsPtCheckBtn").addEventListener("click", checkPartAnswers);
+    $("dsPtResetBtn").addEventListener("click", function () {
+      if (!state.track) return;
+      state.ptAnswers = {};
+      state.ptResult = null;
+      clearPtDraft(state.track.id);
+      renderPartTestSheet();
+    });
+    $("dsPtSpeed").addEventListener("change", function (e) {
+      var a = $("dsPtAudio");
+      if (a) a.playbackRate = Number(e.target.value || 1);
+    });
+    $("dsPtZoom").addEventListener("change", renderPartTestPages);
+    $("dsPtKeyBtn").addEventListener("click", function () {
+      var img = $("dsPtKeyImg");
+      img.hidden = !img.hidden;
+      $("dsPtKeyBtn").textContent = img.hidden ? "Show Key Image" : "Hide Key Image";
+    });
+    $("dsPtJumpDictBtn").addEventListener("click", function () {
+      state.mode = "dictation";
+      state.pos = 0;
+      renderModeUI();
+    });
+    $("dsPtToDictBtn").addEventListener("click", function () {
+      pausePtAudio();
+      state.mode = "dictation";
+      state.pos = 0;
+      renderModeUI();
+      $("dsStage").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 
     $("dsInput").addEventListener("keydown", function (e) {
       if (e.key === "Tab") {

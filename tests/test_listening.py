@@ -152,3 +152,62 @@ def test_progress_isolation_and_streak_update(tmp_path):
     # User B cannot delete User A's session
     assert b.delete(f"/api/listening/sessions/{sid}").status_code == 404
     assert a.delete(f"/api/listening/sessions/{sid}").status_code == 200
+
+
+def test_part_test_before_dictation(tmp_path):
+    from pathlib import Path
+    app = _app_with_pack(tmp_path)
+    pack_dir = Path(app.config["IELTS_PACK_DIR"])
+    l_dir = pack_dir / "listening_exam" / "cam19"
+    l_dir.mkdir(parents=True)
+    (l_dir / "t1_p1_pg1.jpg").write_bytes(b"\xff\xd8\xff\xe0pg")
+    (l_dir / "t1_key.jpg").write_bytes(b"\xff\xd8\xff\xe0key")
+    answers = {str(q): f"w{q}" for q in range(1, 11)}
+    answers["2"] = "A / E"
+    (l_dir / "t1.json").write_text(json.dumps({
+        "id": "cam19_t1", "book": 19, "test": 1, "title": "Cambridge IELTS 19 — Test 1",
+        "isScanned": True, "audioComplete": True, "hasAnswerKey": True, "answerCount": 10,
+        "keyImage": "t1_key.jpg", "answers": answers,
+        "parts": [
+            {"part": 1, "trackId": "cam19_t1_p1", "hasAudio": True, "qStart": 1, "qEnd": 10, "pages": ["t1_p1_pg1.jpg"]},
+        ],
+    }), encoding="utf-8")
+    (pack_dir / "listening_exam" / "index.json").write_text(json.dumps({
+        "version": 1, "totalTests": 1,
+        "books": [{"book": 19, "title": "Cambridge IELTS 19", "tests": [{
+            "id": "cam19_t1", "book": 19, "test": 1, "title": "Cambridge IELTS 19 — Test 1",
+            "audioComplete": True, "hasAnswerKey": True, "answerCount": 10, "partCounts": [1, 0, 0, 0],
+        }]}],
+    }), encoding="utf-8")
+
+    from hub import db, users
+    conn = db.connect(app.config["DATABASE"])
+    uid = users.create_user(conn, "huy", "Huy", "password123", "Asia/Ho_Chi_Minh")
+    conn.close()
+
+    c = app.test_client()
+    login(c, "huy")
+
+    cat = c.get("/api/listening/catalog").get_json()
+    assert "cam19_t1_p1" in cat["partTestTracks"]
+
+    # Track metadata exposes partTest pages ONLY (no answers or keyImage leaked)
+    tr = c.get("/api/listening/tracks/cam19_t1_p1").get_json()
+    pt = tr["partTest"]
+    assert pt["qStart"] == 1 and pt["qEnd"] == 10
+    assert pt["pages"] == ["/api/exam/listening/image/cam19/t1_p1_pg1.jpg"]
+    assert "answers" not in pt and "keyImage" not in pt
+
+    # Grade 10Q Part Test (paired E matches A / E)
+    ans = {str(q): f"w{q}" for q in range(1, 9)}
+    ans["2"] = "E"
+    gr = c.post("/api/listening/tracks/cam19_t1_p1/grade-part", json={"answers": ans, "logSession": True})
+    assert gr.status_code == 200
+    gd = gr.get_json()
+    assert gd["correct"] == 8 and gd["total"] == 10 and gd["accuracy"] == 80.0
+    assert gd["keyImageUrl"].endswith("t1_key.jpg")
+
+    conn = db.connect(app.config["DATABASE"])
+    sess = conn.execute("SELECT mode, accuracy FROM dictation_sessions WHERE user_id = ?", (uid,)).fetchall()
+    conn.close()
+    assert len(sess) == 1 and sess[0]["mode"] == "part_test" and sess[0]["accuracy"] == 80.0

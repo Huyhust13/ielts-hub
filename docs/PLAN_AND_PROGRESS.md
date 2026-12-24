@@ -28,7 +28,7 @@
 - [x] Thêm CLI `python -m hub import-from-hub` copy user, password hash, streak, Anki, Telegram, Push, keys.
 - [x] Pipeline GPU `tools/cam_importer/convert.py` (`medium.en`, `int8_float16`, `BatchedInferencePipeline`, `unrar-cffi`, xuất MP3 mono 64kbps).
 - [x] Convert xong **Cam 15–19**: `77/80` tracks (Cam 17 T4 P2–4 thiếu trong file zip gốc, đã gắn cờ `missing`), `4,493` câu luyện tập, `266 MB`, `0` hallucination.
-- [x] Xây `/listening` với 3 chế độ (*Full Dictation*, *Cloze*, *Shadow/Read aloud*), tag lỗi nghe, tra từ + lưu Anki 1 chạm.
+- [x] Xây `/listening` với 4 bước luyện tập (**`1 · Part Test (10Q)`** → `2 · Full Dictation`, `3 · Cloze`, `4 · Shadow/Read aloud`), tự gắn badge `10Q` cho 68 part Cam 15–19, nhắc câu làm sai khi chuyển sang chép chính tả, tag lỗi nghe, tra từ + lưu Anki 1 chạm.
 - [x] Tests: `54/54` passed + Flask smoke check pass.
 
 ---

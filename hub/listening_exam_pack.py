@@ -172,3 +172,104 @@ def grade_test(test_data, user_answers):
         "results": results,
         "keyImageUrl": f"/api/exam/listening/image/{book_dir}/{key_img}" if key_img else "",
     }
+
+
+def available_part_tracks(pack_dir):
+    """Sorted list of trackIds (e.g. 'cam18_t1_p2') that have extracted question pages."""
+    cat = load_catalog(pack_dir)
+    out = []
+    for b in cat.get("books", []):
+        book = int(b["book"])
+        for t in b.get("tests", []):
+            tnum = int(t["test"])
+            counts = t.get("partCounts") or []
+            for p_idx in range(1, 5):
+                if not counts or (p_idx - 1 < len(counts) and counts[p_idx - 1] > 0):
+                    out.append(f"cam{book:02d}_t{tnum}_p{p_idx}")
+    return sorted(out)
+
+
+def load_part(pack_dir, track_id):
+    """Load public metadata for one Listening Part (NO answers or keyImage before grading)."""
+    from . import ielts_pack as ipack
+    parsed = ipack.parse_track_id(track_id)
+    if not parsed:
+        return None
+    book, test_num, part = parsed
+    test = load_test(pack_dir, f"cam{book:02d}_t{test_num}")
+    if not test:
+        return None
+    p_obj = next((x for x in test.get("parts", []) if int(x.get("part", 0)) == part), None)
+    if not p_obj or not p_obj.get("pages"):
+        return None
+    q_start = int(p_obj.get("qStart", (part - 1) * 10 + 1))
+    q_end = int(p_obj.get("qEnd", part * 10))
+    book_dir = f"cam{book:02d}"
+    key_map = test.get("answers", {}) or {}
+    return {
+        "trackId": track_id,
+        "testId": test["id"],
+        "part": part,
+        "qStart": q_start,
+        "qEnd": q_end,
+        "pages": [f"/api/exam/listening/image/{book_dir}/{fn}" for fn in p_obj.get("pages", [])],
+        "hasAnswerKey": bool(test.get("hasAnswerKey")),
+        "gradableCount": sum(1 for q in range(q_start, q_end + 1) if str(key_map.get(str(q)) or "").strip()),
+    }
+
+
+def grade_part(pack_dir, track_id, user_answers):
+    """Grade the 10 questions belonging to one Listening Part."""
+    from . import ielts_pack as ipack
+    parsed = ipack.parse_track_id(track_id)
+    if not parsed:
+        raise ValueError("Invalid track id.")
+    book, test_num, part = parsed
+    test = load_test(pack_dir, f"cam{book:02d}_t{test_num}")
+    if not test:
+        return None
+    p_obj = next((x for x in test.get("parts", []) if int(x.get("part", 0)) == part), None)
+    if not p_obj:
+        return None
+    q_start = int(p_obj.get("qStart", (part - 1) * 10 + 1))
+    q_end = int(p_obj.get("qEnd", part * 10))
+    book_dir = f"cam{book:02d}"
+    key_map = test.get("answers", {}) or {}
+    submitted = user_answers if isinstance(user_answers, dict) else {}
+
+    results = []
+    correct = 0
+    total = 0
+    for q in range(q_start, q_end + 1):
+        qs = str(q)
+        user_raw = str(submitted.get(qs) or "").strip()
+        expected = str(key_map.get(qs) or "").strip()
+        gradable = bool(expected)
+        ok = False
+        if gradable:
+            total += 1
+            if user_raw:
+                ok = rpack._norm(user_raw) in rpack._expand_variants(expected)
+            if ok:
+                correct += 1
+        results.append({
+            "q": q,
+            "user": user_raw,
+            "expected": expected,
+            "ok": ok,
+            "gradable": gradable,
+        })
+
+    key_img = test.get("keyImage", "")
+    return {
+        "trackId": track_id,
+        "testId": test["id"],
+        "part": part,
+        "qStart": q_start,
+        "qEnd": q_end,
+        "correct": correct,
+        "total": total,
+        "accuracy": round(correct * 100.0 / total, 1) if total > 0 else 0.0,
+        "results": results,
+        "keyImageUrl": f"/api/exam/listening/image/{book_dir}/{key_img}" if key_img else "",
+    }

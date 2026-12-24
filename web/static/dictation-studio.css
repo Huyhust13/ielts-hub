@@ -488,3 +488,152 @@
   color: var(--muted);
   font-size: 0.92rem;
 }
+
+/* Step 1: Part Test (10Q before Dictation) */
+.ds-pt-badge {
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  margin-left: 4px;
+}
+.ds-pt-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  margin-bottom: 12px;
+}
+.ds-pt-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);
+  gap: 14px;
+  align-items: start;
+}
+.ds-pt-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  max-height: 76vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.ds-pt-pages img {
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.ds-pt-right {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--bg);
+}
+.ds-pt-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ds-pt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.ds-pt-row:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.ds-pt-qnum {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 26px;
+}
+.ds-pt-inp {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.9rem;
+  padding: 4px 2px;
+  outline: none;
+  font-family: inherit;
+}
+.ds-pt-result {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ds-pt-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-pt-score {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+.ds-pt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.ds-pt-table th {
+  text-align: left;
+  font-size: 0.7rem;
+  color: var(--muted);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.ds-pt-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.ds-pt-table tr:last-child td { border-bottom: none; }
+.ds-pt-toggle {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ds-pt-toggle.ok { color: var(--success); border-color: var(--success); }
+.ds-pt-toggle.bad { color: var(--danger); border-color: var(--danger); }
+.ds-missed-banner {
+  font-size: 0.82rem;
+  padding: 8px 12px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  border: 1px solid color-mix(in srgb, #F5B301 55%, var(--line));
+  background: color-mix(in srgb, #F5B301 14%, var(--surface));
+  color: var(--text);
+}
+@media (max-width: 900px) {
+  .ds-pt-split { grid-template-columns: 1fr; }
+  .ds-pt-pages { max-height: 55vh; }
+}
