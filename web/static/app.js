@@ -10,6 +10,7 @@
     { href: "/reading", label: "Reading" },
     { href: "/writing", label: "Writing" },
     { href: "/speaking", label: "Speaking" },
+    { href: "/exam", label: "Exam" },
     { href: "/guide", label: "Guide", wideOnly: true }  // phones: linked from Today and Settings
   ];
 

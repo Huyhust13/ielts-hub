@@ -220,6 +220,28 @@ MIGRATIONS = [
     );
     CREATE INDEX IF NOT EXISTS mistake_log_user_seen ON mistake_log (user_id, last_seen DESC);
     """,
+    # 6: CD-IELTS mock exam attempts across all 4 skills
+    """
+    CREATE TABLE IF NOT EXISTS mock_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        skill TEXT NOT NULL CHECK (skill IN ('listening', 'reading', 'writing', 'speaking')),
+        test_id TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        strict_mode INTEGER NOT NULL DEFAULT 1,
+        raw_score REAL,
+        max_score REAL,
+        band_score REAL,
+        subscores_json TEXT NOT NULL DEFAULT '{}',
+        answers_json TEXT NOT NULL DEFAULT '{}',
+        feedback_json TEXT NOT NULL DEFAULT '{}',
+        duration_sec INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS mock_attempts_user_skill_date
+        ON mock_attempts (user_id, skill, created_at DESC);
+    """,
 ]
 
 

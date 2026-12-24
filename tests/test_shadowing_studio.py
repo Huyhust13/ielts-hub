@@ -165,7 +165,8 @@ def test_migrate_from_legacy_user_version_2(tmp_path):
     ver = conn.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conn.close()
-    assert ver == len(db.MIGRATIONS) == 5
+    assert ver == len(db.MIGRATIONS) == 6
+    assert "mock_attempts" in tables
     assert {"shadowing_clips", "yt_subtitle_cache", "dict_cache",
             "dictation_progress", "dictation_sessions", "speaking_sessions", "reading_logs",
             "mistake_log"} <= tables

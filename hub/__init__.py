@@ -62,8 +62,8 @@ def create_app(config=None):
         reminders=ReminderService(config.DATABASE, pool, notifier, config.PUBLIC_URL),
     )
 
-    from .routes import admin, anki, api, auth, listening, me, pages, practice, reading, shadowing, speaking
-    for module in (pages, auth, api, anki, me, admin, shadowing, listening, reading, speaking, practice):
+    from .routes import admin, anki, api, auth, exam, listening, me, pages, practice, reading, shadowing, speaking
+    for module in (pages, auth, api, anki, me, admin, shadowing, listening, reading, speaking, practice, exam):
         app.register_blueprint(module.bp)
 
     @app.errorhandler(HTTPException)

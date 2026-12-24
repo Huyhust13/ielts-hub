@@ -15,7 +15,7 @@ import re
 from .activity import valid_date
 
 TRACK_ID_RE = re.compile(r"^cam(\d{2})_t(\d)_p(\d)$")
-VALID_MODES = ("dictation", "cloze", "shadow")
+VALID_MODES = ("dictation", "cloze", "shadow", "exam")
 ERROR_TAG_KEYS = ("ending", "linking", "spelling", "vocab", "number")
 
 

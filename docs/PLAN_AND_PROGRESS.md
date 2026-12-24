@@ -15,6 +15,7 @@
 | **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
 | **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam PDF + Reading Tracker | `[x]` Hoàn tất | 5-tab Studio · Cam 18–19 OCR (8 T1 + charts, 8 T2, 8 Sp) · 65/65 tests pass |
 | **Chặng 3.5** | Reading Studio chuyên biệt (`/reading`) + Writing Studio chuyên biệt (`/writing`) | `[x]` Hoàn tất | 12 đề Cam 16/18/19 (36 passages, 25 MB, auto-grade + key img) · 68/68 tests pass |
+| **Chặng 3.8** | **CD-IELTS Mock Exam Center (`/exam`)** — Đủ 4 kỹ năng thi thử Strict | `[x]` Hoàn tất | Migration #6 (`mock_attempts`) · 17 Listening mocks (`12 MB`, 0 quota) + R/W/S · 71/71 tests pass |
 | **Chặng 4** | AI Speaking Mode B (Realtime Voice) + Go-Live thay `english-hub` | `[~]` Đã Go-Live trên Pi | Live tại `https://pi-server.tailc7bedc.ts.net` (còn Mode B Realtime Voice) |
 
 ---
@@ -84,6 +85,20 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
 - [x] Tách chuyên biệt `/writing` ([writing.html](file:///home/huy/Code/04_Personal/ielts-hub/web/writing.html), giữ `/practice` trả `200` cho link cũ), chuyển mặc định sang **Task 1 / Task 2**, giữ nguyên Daily Writing Log & History.
 - [x] Cập nhật nav: `Today | Vocab | Listening | Reading | Writing | Speaking | Guide` và thêm thẻ **Reading Studio (Hold 7.0)** trên `/today`.
 - [x] Tests: `test_reading.py` (`68/68` passed) + smoke check với bộ `data/ielts-pack/reading/` thật.
+
+---
+
+## Chặng 3.8 — CD-IELTS Mock Exam Center (`/exam`) `[x]`
+
+- [x] **Migration #6:** bảng `mock_attempts` (lưu `skill`, `test_id`, `strict_mode`, `raw_score`, `max_score`, `band_score`, `subscores_json`, `answers_json`, `feedback_json`, `duration_sec`).
+- [x] **Local CPU Listening Extractor** (`tools/cam_importer/extract_listening.py`, **0 quota API**): trích **17 đề thi thử Listening** (**12 MB**) gồm ảnh trang đề Part 1–4 + ảnh Answer Key + parsed Q1–40 (`Cam 16`: 4/4, `Cam 17`: 3/3, `Cam 18`: 4/4, `Cam 19`: 4/4, `Cam 15`: 2 đề không kèm key trong PDF gốc).
+- [x] **Backend & AI Mock Graders:**
+  - `hub/listening_exam_pack.py` (ẩn đáp án trước khi nộp, thang điểm Cambridge chính thức, chấp nhận đáp án cặp `A / E` & `t/f/ng`).
+  - `hub/exam_service.py` (làm tròn IELTS chuẩn `.25→.5`, Band Readiness Dashboard ghép 4 kỹ năng vs mục tiêu `6.5`).
+  - `hub/ai_provider.py`: `transcribe_audio_only()`, `evaluate_writing_mock()` (chấm 1 lượt cả 2 task, tính `(T1 + 2×T2)/3` bằng Python), `evaluate_speaking_mock()` (chấm 1 lượt cuối buổi Part 1–2–3 theo `FC/LR/GRA/PR*`, chiến lược *Simple & Fluent 6.5*).
+  - `hub/routes/exam.py` (`/api/exam/*`) + tự đồng bộ streak (`dictation_sessions` `mode="exam"`, `reading_logs`, `practice_days`, `speaking_sessions` `mode="mock"`, `mistake_log`).
+- [x] **Giao diện `/exam` (`exam.html`, `exam-studio.{css,js}`):** tab `Exam` riêng trên nav, Band Readiness Dashboard, 4 phòng thi Strict Mode (Listening tự chạy Part 1–4 + 2p check, khóa tua; Reading 60p chỉ cho Highlight vàng; Writing 60p chung 2 task + tắt spellcheck + autosave nháp; Speaking Part 1→2 [1p chuẩn bị + nháp + beep + 2p nói]→3), màn hình Review chi tiết + nút nhảy thẳng sang `/listening?track=...`.
+- [x] **Tests:** `tests/test_exam.py` + cập nhật migration test — **`71/71` tests pass**.
 
 ---
 

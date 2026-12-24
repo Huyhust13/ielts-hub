@@ -1039,6 +1039,11 @@
       state.catalog = cat;
       renderResume();
       renderLibrary();
+      var params = new URLSearchParams(location.search);
+      var reqTrack = params.get("track");
+      if (reqTrack && /^cam\d{2}_t[1-4]_p[1-4]$/.test(reqTrack)) {
+        loadTrack(reqTrack);
+      }
     }).catch(function (e) {
       toast("Could not load catalog: " + e.message, 4000);
     });

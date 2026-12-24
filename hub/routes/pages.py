@@ -17,14 +17,15 @@ bp = Blueprint("pages", __name__)
 PRIVATE_PAGES = {"/": "today.html", "/today": "today.html", "/vocab": "vocab.html",
                  "/listening": "listening.html", "/reading": "reading.html",
                  "/writing": "writing.html", "/practice": "writing.html",
-                 "/speaking": "speaking.html", "/shadowing": "shadowing.html",
+                 "/speaking": "speaking.html", "/exam": "exam.html", "/shadowing": "shadowing.html",
                  "/settings": "settings.html", "/guide": "guide.html"}
 STATIC = {"app.css", "app.js", "editor.css", "editor.js",
           "shadowing-studio.css", "shadowing-studio.js",
           "dictation-studio.css", "dictation-studio.js",
           "speaking-studio.css", "speaking-studio.js",
           "practice-studio.css", "practice-studio.js",
-          "reading-studio.css", "reading-studio.js"}
+          "reading-studio.css", "reading-studio.js",
+          "exam-studio.css", "exam-studio.js"}
 ICONS = {"icon.svg", "icon-32.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"}
 
 

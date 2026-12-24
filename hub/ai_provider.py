@@ -725,3 +725,269 @@ Return ONLY valid JSON:
         "summaryVi": str(obj.get("summaryVi") or "").strip(),
         "provider": provider,
     }
+
+
+def _round_band(val):
+    import math
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    clamped = max(1.0, min(9.0, f))
+    return math.floor(clamped * 2 + 0.5) / 2.0
+
+
+def transcribe_audio_only(config, audio_bytes, filename="speech.webm", mime_type="audio/webm", duration_sec=None):
+    """Fast transcription + objective fluency stats with NO mid-exam feedback."""
+    groq_key = config.get("GROQ_API_KEY", "")
+    gemini_key = config.get("GEMINI_API_KEY", "")
+    if not groq_key and not gemini_key:
+        raise AIConfigError("No STT provider configured (add GROQ_API_KEY or GEMINI_API_KEY).")
+
+    errors = []
+    if groq_key:
+        try:
+            text, words, stt_dur = groq_transcribe(
+                audio_bytes, filename, mime_type, groq_key,
+                model=config.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
+            )
+            dur = duration_sec or stt_dur
+            return {
+                "transcript": text.strip(),
+                "fluency": compute_fluency_metrics(text, words, dur),
+                "sttProvider": "groq-whisper",
+            }
+        except AIProviderError as e:
+            errors.append(f"Groq Whisper: {e}")
+
+    if gemini_key:
+        model = config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+        payload = {
+            "contents": [{
+                "parts": [
+                    {"text": 'Transcribe this spoken English audio accurately word-for-word. Return ONLY JSON: {"transcript": "..."}'},
+                    {"inline_data": {
+                        "mime_type": mime_type or "audio/webm",
+                        "data": base64.b64encode(audio_bytes).decode("ascii"),
+                    }},
+                ]
+            }],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+        }
+        try:
+            resp = _http_json(url, payload, timeout=60)
+            raw = resp["candidates"][0]["content"]["parts"][0]["text"]
+            obj = _extract_raw_json(raw)
+            text = str(obj.get("transcript") or "").strip()
+            return {
+                "transcript": text,
+                "fluency": compute_fluency_metrics(text, [], duration_sec),
+                "sttProvider": "gemini-audio",
+            }
+        except (AIProviderError, KeyError, IndexError, TypeError) as e:
+            errors.append(f"Gemini audio: {e}")
+
+    raise AIProviderError("Audio transcription failed: " + "; ".join(errors))
+
+
+def evaluate_writing_mock(config, task1_prompt, task1_essay, task2_prompt, task2_essay):
+    """Single-call evaluation of a full IELTS Writing Mock (Task 1 + Task 2).
+
+    Computes official IELTS weighted overall deterministically in Python:
+      round_to_half((task1_overall + 2 * task2_overall) / 3)
+    """
+    t1_clean = str(task1_essay or "").strip()
+    t2_clean = str(task2_essay or "").strip()
+    wc1 = len(re.findall(r"[A-Za-z0-9'-]+", t1_clean))
+    wc2 = len(re.findall(r"[A-Za-z0-9'-]+", t2_clean))
+
+    prompt = f"""You are an official-style IELTS Writing examiner grading a FULL timed Writing Mock Exam (Task 1 + Task 2).
+Learner target: reliably hold Band 6.0-6.5 (avoid dropping below 6.0).
+Keep `upgradedParagraph` clean, natural Band 6.5 (NO pretentious C2 prose). Write all feedback in concise Vietnamese.
+
+=== TASK 1 (minimum 150 words, actual: {wc1} words) ===
+Prompt: "{task1_prompt}"
+Essay: \"\"\"{t1_clean or '[EMPTY - NOT ATTEMPTED]'}\"\"\"
+
+=== TASK 2 (minimum 250 words, actual: {wc2} words) ===
+Prompt: "{task2_prompt}"
+Essay: \"\"\"{t2_clean or '[EMPTY - NOT ATTEMPTED]'}\"\"\"
+
+Return ONLY valid JSON:
+{{
+  "task1": {{
+    "bandEstimate": {{"taTr": 6.0, "cc": 6.0, "lr": 6.0, "gra": 5.5, "overall": 6.0}},
+    "warningsVi": ["..."],
+    "strengthsVi": ["..."],
+    "grammarErrors": [{{"wrong": "...", "fix": "...", "tense": "...", "noteVi": "..."}}],
+    "upgradedParagraph": "..."
+  }},
+  "task2": {{
+    "bandEstimate": {{"taTr": 6.0, "cc": 6.0, "lr": 6.0, "gra": 5.5, "overall": 6.0}},
+    "warningsVi": ["..."],
+    "strengthsVi": ["..."],
+    "grammarErrors": [{{"wrong": "...", "fix": "...", "tense": "...", "noteVi": "..."}}],
+    "upgradedParagraph": "..."
+  }},
+  "overallNoteVi": "1-2 sentences overall exam feedback in Vietnamese",
+  "nextStepVi": "1 concrete priority action for the next mock exam"
+}}"""
+    obj, provider = _call_text_json(config, prompt, system_msg="You are an IELTS Writing examiner. Return only valid JSON.")
+
+    def _norm_task(key, wc, min_w):
+        raw = obj.get(key) if isinstance(obj.get(key), dict) else {}
+        b = raw.get("bandEstimate") if isinstance(raw.get("bandEstimate"), dict) else {}
+        ta = _safe_band(b.get("taTr"))
+        cc = _safe_band(b.get("cc"))
+        lr = _safe_band(b.get("lr"))
+        gra = _safe_band(b.get("gra"))
+        ov = _safe_band(b.get("overall"))
+        if ov is None:
+            parts = [x for x in (ta, cc, lr, gra) if x is not None]
+            ov = _round_band(sum(parts) / len(parts)) if parts else None
+        warnings = [str(w).strip()[:300] for w in (raw.get("warningsVi") or [])[:6] if str(w).strip()]
+        if wc < 20:
+            ov = 1.0
+            ta = cc = lr = gra = 1.0
+            warnings.insert(0, f"Bạn chưa hoàn thành bài viết này ({wc} từ).")
+        elif wc < min_w:
+            warnings.insert(0, f"Bài viết chỉ có {wc} từ (dưới mức tối thiểu {min_w} từ — dễ bị trừ điểm TA/TR).")
+        return {
+            "wordCount": wc,
+            "minWords": min_w,
+            "bandEstimate": {"taTr": ta, "cc": cc, "lr": lr, "gra": gra, "overall": ov},
+            "warningsVi": warnings,
+            "strengthsVi": [str(s).strip()[:300] for s in (raw.get("strengthsVi") or [])[:5] if str(s).strip()],
+            "grammarErrors": _normalize_errors(raw.get("grammarErrors")),
+            "upgradedParagraph": str(raw.get("upgradedParagraph") or "").strip(),
+        }
+
+    t1 = _norm_task("task1", wc1, 150)
+    t2 = _norm_task("task2", wc2, 250)
+    o1 = t1["bandEstimate"]["overall"]
+    o2 = t2["bandEstimate"]["overall"]
+    weighted = _round_band((o1 + 2.0 * o2) / 3.0) if (o1 is not None and o2 is not None) else None
+
+    return {
+        "weightedOverall": weighted,
+        "formula": "(Task 1 + 2 × Task 2) / 3",
+        "task1": t1,
+        "task2": t2,
+        "overallNoteVi": str(obj.get("overallNoteVi") or "").strip(),
+        "nextStepVi": str(obj.get("nextStepVi") or "").strip(),
+        "provider": provider,
+    }
+
+
+def evaluate_speaking_mock(config, mock_title, turns):
+    """Single-call evaluation of a complete IELTS Speaking Part 1-2-3 Mock Exam."""
+    clean_turns = [t for t in (turns or []) if isinstance(t, dict)]
+    total_words = 0
+    total_fillers = 0
+    total_long_pauses = 0
+    wpm_vals = []
+    part2_dur = None
+    transcript_blocks = []
+
+    for i, t in enumerate(clean_turns, start=1):
+        part = str(t.get("part") or "part1")
+        q = str(t.get("question") or "").strip()
+        ans = str(t.get("transcript") or "").strip()
+        fl = t.get("fluency") if isinstance(t.get("fluency"), dict) else {}
+        wc = int(fl.get("wordCount") or len(re.findall(r"[A-Za-z0-9']+", ans)))
+        total_words += wc
+        total_fillers += int(fl.get("fillerCount") or 0)
+        total_long_pauses += int(fl.get("longPauseCount") or 0)
+        if fl.get("wpm"):
+            wpm_vals.append(float(fl["wpm"]))
+        if part == "part2" and fl.get("durationSec"):
+            part2_dur = float(fl["durationSec"])
+        meta = f"[{part.upper()} Q{i}]"
+        if fl.get("wpm"):
+            meta += f" (wpm={fl['wpm']}, dur={fl.get('durationSec')}s, fillers={fl.get('fillerCount', 0)})"
+        transcript_blocks.append(f"{meta}\nExaminer: {q}\nCandidate: {ans or '[no answer]'}")
+
+    avg_wpm = round(sum(wpm_vals) / len(wpm_vals), 1) if wpm_vals else None
+    stats = {
+        "turnCount": len(clean_turns),
+        "totalWords": total_words,
+        "avgWpm": avg_wpm,
+        "totalFillers": total_fillers,
+        "totalLongPauses": total_long_pauses,
+        "part2DurationSec": part2_dur,
+    }
+
+    prompt = f"""You are an IELTS Speaking examiner grading a FULL Part 1-2-3 Mock Exam.
+Mock test: "{mock_title}"
+Candidate profile: Vietnamese learner, current Speaking 5.5 -> target 6.0-6.5.
+Strategy: **SIMPLE & FLUENT** — reward clear basic tenses, everyday B1-B2 vocabulary, and smooth delivery.
+DO NOT suggest fancy C1/C2 words or rare idioms. Keep all rewrites natural, simple Band 6.5.
+Note: Pronunciation (`pr`) is estimated from transcript flow/fillers/clarity only (note that limitation briefly in Vietnamese).
+
+Aggregate objective metrics:
+- Avg WPM: {avg_wpm} (ideal 115-155)
+- Total words: {total_words}
+- Total fillers: {total_fillers}
+- Long pauses (>=1.5s): {total_long_pauses}
+- Part 2 duration: {part2_dur}s (target 90-120s)
+
+FULL INTERVIEW TRANSCRIPT:
+{chr(10).join(transcript_blocks)}
+
+Return ONLY valid JSON:
+{{
+  "bandEstimate": {{"fc": 5.5, "lr": 6.0, "gra": 5.5, "pr": 5.5}},
+  "partSummariesVi": {{
+    "part1": "1-2 short sentences in Vietnamese",
+    "part2": "1-2 short sentences in Vietnamese",
+    "part3": "1-2 short sentences in Vietnamese"
+  }},
+  "tenseErrors": [
+    {{"wrong": "...", "fix": "...", "tense": "Past Simple / Article / S-V...", "noteVi": "..."}}
+  ],
+  "weakestTurns": [
+    {{"part": "part2", "question": "...", "original": "...", "simpleRewrite": "...", "noteVi": "..."}}
+  ],
+  "fluencyNoteVi": "2 concise sentences in Vietnamese about pace, hesitation, and fluency",
+  "nextStepVi": "1 concrete priority action for the next mock exam"
+}}"""
+    obj, provider = _call_text_json(config, prompt, system_msg="You are an IELTS Speaking examiner. Return only valid JSON.")
+    b = obj.get("bandEstimate") if isinstance(obj.get("bandEstimate"), dict) else {}
+    fc = _safe_band(b.get("fc"))
+    lr = _safe_band(b.get("lr"))
+    gra = _safe_band(b.get("gra"))
+    pr = _safe_band(b.get("pr"))
+    parts = [x for x in (fc, lr, gra, pr) if x is not None]
+    overall = _round_band(sum(parts) / len(parts)) if parts else None
+
+    ps = obj.get("partSummariesVi") if isinstance(obj.get("partSummariesVi"), dict) else {}
+    weakest = []
+    for item in (obj.get("weakestTurns") or [])[:3]:
+        if not isinstance(item, dict):
+            continue
+        rewrite = str(item.get("simpleRewrite") or "").strip()
+        if not rewrite:
+            continue
+        weakest.append({
+            "part": str(item.get("part") or "part1")[:20],
+            "question": str(item.get("question") or "").strip()[:300],
+            "original": str(item.get("original") or "").strip()[:600],
+            "simpleRewrite": rewrite[:800],
+            "noteVi": str(item.get("noteVi") or "").strip()[:400],
+        })
+
+    return {
+        "bandEstimate": {"fc": fc, "lr": lr, "gra": gra, "pr": pr, "overall": overall},
+        "stats": stats,
+        "partSummariesVi": {
+            "part1": str(ps.get("part1") or "").strip(),
+            "part2": str(ps.get("part2") or "").strip(),
+            "part3": str(ps.get("part3") or "").strip(),
+        },
+        "tenseErrors": _normalize_errors(obj.get("tenseErrors")),
+        "weakestTurns": weakest,
+        "fluencyNoteVi": str(obj.get("fluencyNoteVi") or "").strip(),
+        "nextStepVi": str(obj.get("nextStepVi") or "").strip(),
+        "provider": provider,
+    }

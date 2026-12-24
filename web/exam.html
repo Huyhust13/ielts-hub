@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Exam Center · IELTS Hub</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F6FD1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/exam-studio.css">
+</head>
+<body class="hub">
+<nav id="appNav"></nav>
+
+<div class="wrap ex-wrap">
+
+  <!-- LOBBY VIEW -->
+  <section id="exLobby">
+    <header class="page-head">
+      <div>
+        <h1>Mock Exam Center</h1>
+        <p>Timed CD-IELTS mock tests across all 4 skills · Aim: <b>Overall 6.5</b> (L 6.5 · R 7.0 · W 6.0 · S 6.0).</p>
+      </div>
+      <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+    </header>
+
+    <!-- Band Readiness Dashboard -->
+    <section class="card ex-readiness">
+      <div class="ex-overall-box">
+        <div class="ex-overall-label">Estimated Overall</div>
+        <div class="ex-overall-val" id="exOverallVal">—</div>
+        <div class="ex-overall-sub" id="exOverallSub">Complete mocks across 4 skills</div>
+      </div>
+      <div class="ex-skill-strip" id="exSkillStrip"></div>
+    </section>
+
+    <!-- 4 Exam Launch Cards -->
+    <section class="ex-launch-grid">
+      <article class="card ex-launch-card" data-skill="listening">
+        <div class="ex-launch-head">
+          <h2>Listening Mock</h2>
+          <span class="ex-badge ex-b-listen">Target 6.5</span>
+        </div>
+        <p class="ex-launch-desc">40 questions · Part 1→4 single-play audio + 2 min final check · Auto-grade Q1–40.</p>
+        <div class="field">
+          <label for="exListenSel">Choose Cambridge test</label>
+          <select id="exListenSel" class="input"></select>
+        </div>
+        <label class="ex-check"><input type="checkbox" id="exListenStrict" checked> Strict mode (lock pause/seek, auto-submit)</label>
+        <button class="btn primary" id="exStartListenBtn" type="button">Start Listening Mock</button>
+      </article>
+
+      <article class="card ex-launch-card" data-skill="reading">
+        <div class="ex-launch-head">
+          <h2>Reading Mock</h2>
+          <span class="ex-badge ex-b-read">Target 7.0</span>
+        </div>
+        <p class="ex-launch-desc">40 questions · 60 min strict countdown · Yellow highlight only (no dictionary mid-exam).</p>
+        <div class="field">
+          <label for="exReadSel">Choose Cambridge test</label>
+          <select id="exReadSel" class="input"></select>
+        </div>
+        <label class="ex-check"><input type="checkbox" id="exReadStrict" checked> Strict mode (60:00 auto-submit, no lookup)</label>
+        <button class="btn primary" id="exStartReadBtn" type="button">Start Reading Mock</button>
+      </article>
+
+      <article class="card ex-launch-card" data-skill="writing">
+        <div class="ex-launch-head">
+          <h2>Writing Mock</h2>
+          <span class="ex-badge ex-b-write">Target 6.0</span>
+        </div>
+        <p class="ex-launch-desc">Task 1 (≥150w) + Task 2 (≥250w) · 60 min shared timer · Weighted (T1 + 2×T2) / 3.</p>
+        <div class="field">
+          <label for="exWriteSel">Choose exam pair</label>
+          <select id="exWriteSel" class="input"></select>
+        </div>
+        <label class="ex-check"><input type="checkbox" id="exWriteStrict" checked> Strict mode (spellcheck off, hide checklist)</label>
+        <button class="btn primary" id="exStartWriteBtn" type="button">Start Writing Mock</button>
+      </article>
+
+      <article class="card ex-launch-card" data-skill="speaking">
+        <div class="ex-launch-head">
+          <h2>Speaking Full Mock</h2>
+          <span class="ex-badge ex-b-speak">Target 6.0</span>
+        </div>
+        <p class="ex-launch-desc">Part 1 → Part 2 (1m prep + scratchpad + beep + 2m) → Part 3 · Single end-of-test grading.</p>
+        <div class="field">
+          <label for="exSpeakSel">Choose mock set</label>
+          <select id="exSpeakSel" class="input"></select>
+        </div>
+        <label class="ex-check"><input type="checkbox" id="exSpeakStrict" checked> Strict mode (no feedback until end)</label>
+        <button class="btn primary" id="exStartSpeakBtn" type="button">Start Speaking Mock</button>
+      </article>
+    </section>
+
+    <!-- Recent Mock Attempts -->
+    <section class="card">
+      <div class="ex-hist-head">
+        <h2>Recent Mock Attempts</h2>
+        <div class="ex-filter-pills" id="exHistFilters">
+          <button class="ex-pill active" data-sk="" type="button">All</button>
+          <button class="ex-pill" data-sk="listening" type="button">Listening</button>
+          <button class="ex-pill" data-sk="reading" type="button">Reading</button>
+          <button class="ex-pill" data-sk="writing" type="button">Writing</button>
+          <button class="ex-pill" data-sk="speaking" type="button">Speaking</button>
+        </div>
+      </div>
+      <div id="exHistWrap" class="ex-table-wrap"></div>
+    </section>
+  </section>
+
+  <!-- ACTIVE EXAM SHELL -->
+  <section id="exRunner" hidden>
+    <div class="ex-topbar">
+      <div class="ex-topbar-left">
+        <span class="ex-badge" id="exRunSkill">EXAM</span>
+        <strong id="exRunTitle">—</strong>
+      </div>
+      <div class="ex-topbar-mid">
+        <span class="ex-clock mono" id="exRunClock">60:00</span>
+        <span class="ex-status-pill" id="exRunStatus">In progress</span>
+      </div>
+      <div class="ex-topbar-right">
+        <button class="btn small danger" id="exAbortBtn" type="button">Abort</button>
+        <button class="btn primary small" id="exSubmitBtn" type="button">Submit Exam</button>
+      </div>
+    </div>
+
+    <!-- LISTENING EXAM ROOM -->
+    <div id="exRoomListen" class="ex-room" hidden>
+      <div class="ex-audio-bar card">
+        <button class="btn small primary" id="exLAudioBtn" type="button" hidden>▶ Resume Audio</button>
+        <span class="ex-part-now" id="exLPartLabel">Part 1 of 4</span>
+        <div class="ex-audio-prog"><div class="ex-audio-fill" id="exLAudioFill"></div></div>
+        <span class="mono small" id="exLAudioTime">0:00 / 0:00</span>
+        <label class="ex-vol small">Vol <input type="range" id="exLVol" min="0" max="1" step="0.05" value="1"></label>
+      </div>
+      <div class="ex-split">
+        <div class="ex-pane card">
+          <div class="ex-pane-head">
+            <div class="ex-tab-row" id="exLPartTabs"></div>
+            <select class="ex-mini-sel" id="exLZoom" aria-label="Zoom">
+              <option value="90">90%</option>
+              <option value="100" selected>100%</option>
+              <option value="125">125%</option>
+            </select>
+          </div>
+          <div class="ex-pages" id="exLPages"></div>
+        </div>
+        <div class="ex-pane card">
+          <div class="ex-pane-head">
+            <strong>Answer Sheet (Q1–40)</strong>
+            <span class="muted small" id="exLCount">0 / 40 answered</span>
+          </div>
+          <div class="ex-sheet" id="exLSheet"></div>
+          <div class="ex-qnav" id="exLQNav"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- READING EXAM ROOM -->
+    <div id="exRoomRead" class="ex-room" hidden>
+      <div class="ex-split">
+        <div class="ex-pane card">
+          <div class="ex-pane-head">
+            <div class="ex-tab-row" id="exRPartTabs"></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button class="ex-pill active" id="exRModeText" type="button">Text</button>
+              <button class="ex-pill" id="exRModePdf" type="button">PDF</button>
+              <button class="btn small" id="exRHlBtn" type="button">Highlight</button>
+              <select class="ex-mini-sel" id="exRZoom" hidden aria-label="Zoom">
+                <option value="90">90%</option>
+                <option value="100" selected>100%</option>
+                <option value="125">125%</option>
+              </select>
+            </div>
+          </div>
+          <div class="ex-rtext" id="exRText" hidden></div>
+          <div class="ex-pages" id="exRPages" hidden></div>
+        </div>
+        <div class="ex-pane card">
+          <div class="ex-pane-head">
+            <strong>Answer Sheet (Q1–40)</strong>
+            <span class="muted small" id="exRCount">0 / 40 answered</span>
+          </div>
+          <div class="ex-sheet" id="exRSheet"></div>
+          <div class="ex-qnav" id="exRQNav"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- WRITING EXAM ROOM -->
+    <div id="exRoomWrite" class="ex-room" hidden>
+      <div class="ex-w-tabs">
+        <button class="ex-pill active" id="exWTab1" type="button">Task 1 <span id="exWWc1" class="mono">0w</span></button>
+        <button class="ex-pill" id="exWTab2" type="button">Task 2 <span id="exWWc2" class="mono">0w</span></button>
+      </div>
+      <div class="ex-split">
+        <div class="ex-pane card">
+          <div class="ex-pane-head"><strong id="exWPromptTitle">Writing Task 1</strong></div>
+          <div class="ex-w-prompt" id="exWPromptText"></div>
+          <div id="exWChartWrap" class="ex-w-chart" hidden>
+            <img id="exWChartImg" alt="Writing Task 1 chart">
+          </div>
+        </div>
+        <div class="ex-pane card ex-w-editor-pane">
+          <div class="ex-pane-head">
+            <strong id="exWMinLabel">Target: ≥ 150 words</strong>
+            <span class="mono" id="exWLiveCount">0 words</span>
+          </div>
+          <textarea id="exWEditor" class="ex-w-textarea" placeholder="Write your response here..." spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- SPEAKING EXAM ROOM -->
+    <div id="exRoomSpeak" class="ex-room" hidden>
+      <div class="card ex-sp-card">
+        <div class="ex-sp-phase-row">
+          <span class="ex-badge ex-b-speak" id="exSpPhase">Part 1</span>
+          <span class="muted small" id="exSpProgress">Question 1 of 4</span>
+        </div>
+        <div class="ex-sp-question" id="exSpQuestion">Ready to begin.</div>
+        <div class="ex-sp-cue card" id="exSpCue" hidden>
+          <div class="ex-sp-cue-topic" id="exSpCueTopic"></div>
+          <div class="ex-sp-cue-body" id="exSpCueBody"></div>
+          <ul id="exSpCueBullets" class="ex-sp-bullets"></ul>
+        </div>
+        <div class="ex-sp-prep" id="exSpPrepWrap" hidden>
+          <label for="exSpScratch" class="small muted">Part 2 scratchpad notes (kept visible while speaking)</label>
+          <textarea id="exSpScratch" class="input" rows="4" placeholder="Jot quick keywords only — NOT full sentences..."></textarea>
+          <div class="ex-sp-actions">
+            <button class="btn primary" id="exSpStartP2NowBtn" type="button">Start Speaking Now (2:00)</button>
+          </div>
+        </div>
+        <div class="ex-sp-controls" id="exSpControls">
+          <div class="ex-sp-rec-row">
+            <button class="btn small" id="exSpReplayQBtn" type="button">🔊 Replay Question</button>
+            <span class="mono ex-sp-timer" id="exSpTurnTimer">0:00</span>
+            <span class="ex-sp-rec-dot" id="exSpRecDot" hidden>● REC</span>
+          </div>
+          <div class="ex-sp-actions">
+            <button class="btn primary" id="exSpRecBtn" type="button">🎙 Start Recording</button>
+            <button class="btn" id="exSpStopNextBtn" type="button" hidden>Stop &amp; Next →</button>
+          </div>
+          <details class="ex-sp-fallback">
+            <summary class="small muted">No mic? Type your answer instead</summary>
+            <textarea id="exSpTyped" class="input" rows="3" placeholder="Type your spoken answer here..." spellcheck="false"></textarea>
+            <button class="btn small" id="exSpTypedNextBtn" type="button" style="margin-top:8px">Save &amp; Next →</button>
+          </details>
+          <div class="muted small" id="exSpBgStatus" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REVIEW VIEW -->
+  <section id="exReview" hidden>
+    <div class="ex-rev-top">
+      <button class="btn small" id="exBackLobbyBtn" type="button">← Back to Exam Center</button>
+      <span class="muted small" id="exRevMeta"></span>
+    </div>
+    <section class="card ex-rev-hero" id="exRevHero"></section>
+    <div id="exRevBody"></div>
+  </section>
+
+</div>
+
+<script src="/static/app.js"></script>
+<script src="/static/exam-studio.js"></script>
+</body>
+</html>
