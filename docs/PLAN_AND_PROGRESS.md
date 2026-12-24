@@ -15,7 +15,7 @@
 | **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
 | **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam PDF + Reading Tracker | `[x]` Hoàn tất | 5-tab Studio · Cam 18–19 OCR (8 T1 + charts, 8 T2, 8 Sp) · 65/65 tests pass |
 | **Chặng 3.5** | Reading Studio chuyên biệt (`/reading`) + Writing Studio chuyên biệt (`/writing`) | `[x]` Hoàn tất | 12 đề Cam 16/18/19 (36 passages, 25 MB, auto-grade + key img) · 68/68 tests pass |
-| **Chặng 4** | AI Speaking Mode B (Realtime Voice qua Gemini Live API) + Go-Live thay `english-hub` | `[ ]` Chờ triển khai | Swap port `8090` / Tailscale Funnel trên Raspberry Pi |
+| **Chặng 4** | AI Speaking Mode B (Realtime Voice) + Go-Live thay `english-hub` | `[~]` Đã Go-Live trên Pi | Live tại `https://pi-server.tailc7bedc.ts.net` (còn Mode B Realtime Voice) |
 
 ---
 
@@ -87,13 +87,15 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
 
 ---
 
-## Chặng 4 — AI Speaking Mode B (Realtime Voice) & Go-Live `[ ]`
+## Chặng 4 — AI Speaking Mode B (Realtime Voice) & Go-Live `[~]`
 
 - [ ] Endpoint cấp ephemeral token backend cho **Gemini Live API** (`v1alpha`, `auth_tokens`).
 - [ ] Giao diện gọi thoại realtime trực tiếp trên trình duyệt qua WebSocket (`BidiGenerateContentConstrained`), ngắt lời tự nhiên, cuối buổi tự gửi transcript chấm tổng kết theo rubric *Simple & Fluent 6.5*.
-- [ ] Cutover production trên Raspberry Pi (`huy@english.nvh`):
-  1. Backup DB `english-hub` đang chạy.
-  2. `rsync` code `ielts-hub` + `data/ielts-pack/` (đủ Cam 7–19).
-  3. Chạy `python -m hub import-from-hub --source-db ~/.local/share/english-hub/data/hub.db --source-data-dir ~/.local/share/english-hub/data --username <you> --copy-keys`.
-  4. Chạy `deploy/install-hub.sh --replace-old` để thay `english-hub.service` trên cổng `8090` / link Tailscale Funnel cũ.
-  5. Cập nhật `GEMINI_API_KEY` và `GROQ_API_KEY` trong `~/.config/ielts-hub/hub.env` và restart service.
+- [x] **Tính năng nhập `.apkg` trực tiếp (`d01f4f8`):** API `POST /api/anki/import-apkg`, CLI `python -m hub import-apkg`, và thanh upload ngay trên `/vocab` (`69/69` tests pass).
+- [x] **Cutover production trên Raspberry Pi (`huy@192.168.10.21` / `pi-server`):**
+  1. [x] Backup toàn bộ dữ liệu `english-hub` (`~/.local/share/english-hub/data.backup-20261224-103208`).
+  2. [x] `rsync` code `ielts-hub` (`~/ielts-hub/`) + `data/ielts-pack/` (`770 MB`, đủ Cam 7–19 Listening, 12 đề Reading Cam 16/18/19, 8 ảnh biểu đồ Writing Task 1).
+  3. [x] Chạy `import-from-hub` cho cả 3 tài khoản (`huy` `--copy-keys`, `test`, `tran.thi.sang`), giữ nguyên streak, AnkiWeb, Telegram, VAPID keys.
+  4. [x] Import trực tiếp `Cambridge English Collocations in Use-Intermediate` (`1,218` thẻ, giới hạn `10 new/day`) vào `/vocab` của `huy` cạnh bộ `4000 Essential English Words`.
+  5. [x] Cấu hình `~/.config/ielts-hub/hub.env` (`0600`) với `GEMINI_API_KEY`, `GROQ_API_KEY`, `TELEGRAM_BOT_TOKEN`.
+  6. [x] Chạy `deploy/install-hub.sh --replace-old` → `ielts-hub.service` `active`, `english-hub.service` `inactive`, HTTP `200` trên cả `127.0.0.1:8090` và `https://pi-server.tailc7bedc.ts.net`.
