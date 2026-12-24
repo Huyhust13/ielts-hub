@@ -61,10 +61,10 @@ class Config:
         self.TTS_CACHE_DIR = os.path.join(data_dir, "tts-cache")
         self.TTS_VOICE = os.environ.get("TTS_VOICE", "en-GB-SoniaNeural").strip() or "en-GB-SoniaNeural"
         self.GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-        self.GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        self.GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
         self.GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
         self.GROQ_WHISPER_MODEL = os.environ.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo").strip() or "whisper-large-v3-turbo"
-        self.GROQ_LLM_MODEL = os.environ.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile"
+        self.GROQ_LLM_MODEL = os.environ.get("GROQ_LLM_MODEL", "openai/gpt-oss-20b").strip() or "openai/gpt-oss-20b"
         self.OLLAMA_URL = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
         self.OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b").strip() or "qwen2.5:7b"
 

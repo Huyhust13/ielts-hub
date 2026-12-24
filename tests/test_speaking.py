@@ -64,7 +64,7 @@ def test_turn_evaluation_records_deduped_mistakes_and_isolates_users(tmp_path, m
     users.create_user(conn, "lan", "Lan", "password123", "Asia/Ho_Chi_Minh")
     conn.close()
 
-    def fake_gemini(prompt, api_key, model="gemini-2.5-flash", audio_bytes=None, mime_type="audio/webm"):
+    def fake_gemini(prompt, api_key, model="gemini-3.5-flash-lite", audio_bytes=None, mime_type="audio/webm"):
         assert "SIMPLE & FLUENT" in prompt
         assert "Past Simple" in prompt
         return {

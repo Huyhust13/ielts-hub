@@ -2,8 +2,8 @@
 
 Supported free-tier / local providers with automatic fallback:
   1. Groq Whisper (`whisper-large-v3-turbo`) for fast STT + word-level timestamps
-  2. Gemini Flash REST (`gemini-2.5-flash`) for multimodal audio or text coaching
-  3. Groq LLM (`llama-3.3-70b-versatile`) automatic fallback when Gemini hits 429/5xx
+  2. Gemini Flash REST (`gemini-3.5-flash-lite`) for multimodal audio or text coaching
+  3. Groq LLM (`openai/gpt-oss-20b`) automatic fallback when Gemini hits 429/5xx
   4. Local Ollama (`OLLAMA_URL`) optional fallback when PC is online over Tailscale
 
 Prompting is strictly tuned to the learner's Band 5.5 -> 6.5 strategy:
@@ -40,9 +40,9 @@ def provider_status(config):
             "ollama": ollama,
         },
         "models": {
-            "gemini": config.get("GEMINI_MODEL", "gemini-2.5-flash") if gemini else "",
+            "gemini": config.get("GEMINI_MODEL", "gemini-3.5-flash-lite") if gemini else "",
             "groqWhisper": config.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo") if groq else "",
-            "groqLlm": config.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile") if groq else "",
+            "groqLlm": config.get("GROQ_LLM_MODEL", "openai/gpt-oss-20b") if groq else "",
             "ollama": config.get("OLLAMA_MODEL", "qwen2.5:7b") if ollama else "",
         },
     }
@@ -319,7 +319,7 @@ def extract_json_object(raw_text):
     }
 
 
-def _call_gemini(prompt, api_key, model="gemini-2.5-flash", audio_bytes=None, mime_type="audio/webm"):
+def _call_gemini(prompt, api_key, model="gemini-3.5-flash-lite", audio_bytes=None, mime_type="audio/webm"):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     parts = [{"text": prompt}]
     if audio_bytes is not None:
@@ -344,7 +344,7 @@ def _call_gemini(prompt, api_key, model="gemini-2.5-flash", audio_bytes=None, mi
     return extract_json_object(raw)
 
 
-def _call_groq_llm(prompt, api_key, model="llama-3.3-70b-versatile"):
+def _call_groq_llm(prompt, api_key, model="openai/gpt-oss-20b"):
     url = "https://api.groq.com/openai/v1/chat/completions"
     payload = {
         "model": model,
@@ -447,7 +447,7 @@ def evaluate_turn(
             result = _call_gemini(
                 prompt,
                 api_key=gemini_key,
-                model=config.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                model=config.get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
                 audio_bytes=send_audio,
                 mime_type=mime_type,
             )
@@ -460,7 +460,7 @@ def evaluate_turn(
             result = _call_groq_llm(
                 prompt,
                 api_key=groq_key,
-                model=config.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile"),
+                model=config.get("GROQ_LLM_MODEL", "openai/gpt-oss-20b"),
             )
             used_provider = "groq-llm"
         except AIProviderError as e:
@@ -524,7 +524,7 @@ def _call_text_json(config, prompt, system_msg="You are a practical IELTS coach.
     errors = []
 
     if gemini_key:
-        model = config.get("GEMINI_MODEL", "gemini-2.5-flash")
+        model = config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
         payload = {
             "contents": [{"parts": [{"text": system_msg + "\n\n" + prompt}]}],
@@ -540,7 +540,7 @@ def _call_text_json(config, prompt, system_msg="You are a practical IELTS coach.
     if groq_key:
         url = "https://api.groq.com/openai/v1/chat/completions"
         payload = {
-            "model": config.get("GROQ_LLM_MODEL", "llama-3.3-70b-versatile"),
+            "model": config.get("GROQ_LLM_MODEL", "openai/gpt-oss-20b"),
             "messages": [{"role": "system", "content": system_msg}, {"role": "user", "content": prompt}],
             "response_format": {"type": "json_object"},
             "temperature": 0.35,
