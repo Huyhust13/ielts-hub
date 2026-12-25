@@ -167,7 +167,7 @@ def test_part_test_before_dictation(tmp_path):
     (l_dir / "t1.json").write_text(json.dumps({
         "id": "cam19_t1", "book": 19, "test": 1, "title": "Cambridge IELTS 19 — Test 1",
         "isScanned": True, "audioComplete": True, "hasAnswerKey": True, "answerCount": 10,
-        "keyImage": "t1_key.jpg", "answers": answers,
+        "keyImage": "t1_key.jpg", "answers": answers, "aiKeys": ["2", "7"],
         "parts": [
             {"part": 1, "trackId": "cam19_t1_p1", "hasAudio": True, "qStart": 1, "qEnd": 10, "pages": ["t1_p1_pg1.jpg"]},
         ],
@@ -206,6 +206,8 @@ def test_part_test_before_dictation(tmp_path):
     gd = gr.get_json()
     assert gd["correct"] == 8 and gd["total"] == 10 and gd["accuracy"] == 80.0
     assert gd["keyImageUrl"].endswith("t1_key.jpg")
+    ai_map = {r["q"]: r["aiChecked"] for r in gd["results"]}
+    assert ai_map[2] is True and ai_map[7] is True and ai_map[1] is False
 
     conn = db.connect(app.config["DATABASE"])
     sess = conn.execute("SELECT mode, accuracy FROM dictation_sessions WHERE user_id = ?", (uid,)).fetchall()

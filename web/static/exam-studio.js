@@ -216,8 +216,9 @@
       var noKeys = [];
       (cat.books || []).slice().reverse().forEach(function (b) {
         (b.tests || []).forEach(function (t) {
-          var keyLabel = t.answerCount > 0 ? " (" + t.answerCount + "/40 keys)" : " [No key — manual check]";
-          var label = t.title + (t.audioComplete ? "" : " [Audio missing]") + keyLabel;
+          var keyLabel = t.answerCount > 0 ? " (" + t.answerCount + "/40 keys" + (t.aiKeyCount > 0 ? ", " + t.aiKeyCount + " AI" : "") + ")" : " [No key — manual check]";
+          var aiAud = (t.aiAudioParts && t.aiAudioParts.length) ? " [P" + t.aiAudioParts.join("/") + " AI voice]" : "";
+          var label = t.title + (t.audioComplete ? "" : " [Audio missing]") + aiAud + keyLabel;
           var entry = { id: t.id, label: label, disabled: !t.audioComplete };
           if (t.answerCount > 0) withKeys.push(entry);
           else noKeys.push(entry);
@@ -1154,7 +1155,13 @@
       var tr = document.createElement("tr");
       tr.appendChild(makeEl("td", "mono", String(r.q)));
       tr.appendChild(makeEl("td", "", r.user || "—"));
-      tr.appendChild(makeEl("td", "", r.expected || "(check key image)"));
+      var tdExp = makeEl("td", "", r.expected || "(check key image)");
+      if (r.aiChecked) {
+        var aiBadge = makeEl("span", "ex-ai-tag", "AI");
+        aiBadge.title = "Đáp án được bổ sung/kiểm tra bằng AI — bấm ✓/✗ để chỉnh tay nếu cần";
+        tdExp.appendChild(aiBadge);
+      }
+      tr.appendChild(tdExp);
       var tdSt = document.createElement("td");
       if (attemptId) {
         var btn = makeEl("button", "ex-override-btn" + (r.gradable ? (r.ok ? " ok" : " bad") : ""),

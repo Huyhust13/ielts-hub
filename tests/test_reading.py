@@ -97,9 +97,11 @@ def test_smart_answer_matching():
         "8": "t",
         "9": "ng",
     }
-    res = reading_pack.grade_answers(official, user, 1, 9)
+    res = reading_pack.grade_answers(official, user, 1, 9, ai_keys=["3", "9"])
     assert res["correctCount"] == 7 and res["totalGraded"] == 7
     assert res["estBand"] == 9.0
+    ai_map = {it["q"]: it["aiChecked"] for it in res["items"]}
+    assert ai_map[3] is True and ai_map[9] is True and ai_map[1] is False
 
 
 def test_reading_api_hides_answers_grades_logs_and_isolates(tmp_path):

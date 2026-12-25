@@ -688,6 +688,13 @@
           ptb.title = "Includes Cambridge 10-question sheet + answer key";
           lbl.appendChild(ptb);
         }
+        if (!p.missing && p.aiAudio) {
+          var aib = document.createElement("span");
+          aib.className = "ds-ai-tag";
+          aib.textContent = "AI";
+          aib.title = "Audio synthesized from official Cambridge audioscript";
+          lbl.appendChild(aib);
+        }
         row.appendChild(lbl);
         if (p.missing) {
           var badge = document.createElement("span");
@@ -964,6 +971,13 @@
       tdU.textContent = r.user || "—";
       var tdE = document.createElement("td");
       tdE.textContent = r.expected || "(see key)";
+      if (r.aiChecked) {
+        var aiBadge = document.createElement("span");
+        aiBadge.className = "ds-ai-tag";
+        aiBadge.textContent = "AI";
+        aiBadge.title = "Đáp án được bổ sung/kiểm tra bằng AI — bấm ✓/✗ để chỉnh tay nếu cần";
+        tdE.appendChild(aiBadge);
+      }
       var tdS = document.createElement("td");
       var btn = document.createElement("button");
       btn.type = "button";
@@ -1301,7 +1315,8 @@
       a.load();
       $("dsStageTitle").textContent = data.title;
       $("dsStageSub").textContent = (data.topic ? data.topic + " · " : "") +
-        fmtTime(data.duration) + " · " + data.practiceSegmentCount + " practice sentences";
+        fmtTime(data.duration) + " · " + data.practiceSegmentCount + " practice sentences" +
+        (data.aiAudio ? " · AI-voiced from official script" : "");
       renderLibrary();
       renderModeUI();
     }).catch(function (e) {

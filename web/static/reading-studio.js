@@ -310,7 +310,7 @@
         inp.value = state.answers[qNum] || "";
         inp.placeholder = g && g.expected ? g.expected : "…";
         inp.setAttribute("aria-label", "Question " + qNum);
-        if (g && g.ok === false) inp.title = "Expected: " + g.expected;
+        if (g && g.ok === false) inp.title = "Expected: " + g.expected + (g.aiChecked ? " (AI-checked)" : "");
         inp.addEventListener("focus", function () {
           state.activeQ = qNum;
           grid.querySelectorAll(".rd-ans-cell").forEach(function (c) { c.classList.remove("active"); });
@@ -321,6 +321,13 @@
         });
         cell.appendChild(lbl);
         cell.appendChild(inp);
+        if (g && g.aiChecked) {
+          var aiTag = document.createElement("span");
+          aiTag.className = "rd-ai-tag";
+          aiTag.textContent = "AI";
+          aiTag.title = "Đáp án được bổ sung/kiểm tra bằng AI — đối chiếu thêm với Key Image nếu cần";
+          cell.appendChild(aiTag);
+        }
         grid.appendChild(cell);
       })(q);
     }

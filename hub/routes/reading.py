@@ -135,7 +135,7 @@ def grade(test_id):
     if passage not in PASSAGE_RANGES:
         passage = "full"
     qs, qe = PASSAGE_RANGES[passage]
-    result = rpack.grade_answers(test.get("answers", {}), data.get("answers", {}), qs, qe)
+    result = rpack.grade_answers(test.get("answers", {}), data.get("answers", {}), qs, qe, ai_keys=test.get("aiKeys"))
     book_dir = f"cam{int(test['book']):02d}"
     key_img = test.get("keyImage", "")
     result["keyImageUrl"] = f"/api/reading/page/{book_dir}/{key_img}" if key_img else ""

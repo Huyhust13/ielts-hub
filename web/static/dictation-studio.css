@@ -499,6 +499,19 @@
   color: var(--accent);
   margin-left: 4px;
 }
+.ds-ai-tag {
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #9333EA 16%, transparent);
+  color: #7E22CE;
+  border: 1px solid color-mix(in srgb, #9333EA 35%, transparent);
+  margin-left: 5px;
+  vertical-align: middle;
+  letter-spacing: 0.03em;
+}
 .ds-pt-bar {
   display: flex;
   align-items: center;

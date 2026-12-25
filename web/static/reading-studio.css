@@ -245,6 +245,16 @@
 }
 .rd-log-row:last-child { border-bottom: none; }
 .rd-log-meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+.rd-ai-tag {
+  font-size: 0.58rem;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 99px;
+  background: rgba(147, 51, 234, 0.14);
+  color: #7E22CE;
+  border: 1px solid rgba(147, 51, 234, 0.32);
+  flex-shrink: 0;
+}
 
 /* Dictionary popover */
 .rd-pop {

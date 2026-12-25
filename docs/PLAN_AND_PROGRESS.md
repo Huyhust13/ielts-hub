@@ -11,7 +11,7 @@
 | Chặng | Nội dung | Trạng thái | Ghi chú |
 |---|---|---|---|
 | **Chặng 1** | Fork repo, Migration Streak, GPU convert Cam 15–19, Listening Dictation Studio | `[x]` Hoàn tất | `8eff415` · 77 tracks / 266 MB · 54/54 tests pass |
-| **Dữ liệu Cam 7–14** | Convert audio Cam 7–14 (128 tracks) bằng GPU local `faster-whisper` | `[x]` Hoàn tất | **0 quota API** · Đủ **Cam 7–19**: `205` tracks / `12,513` câu / `712 MB` / `0` hallucination |
+| **Dữ liệu Cam 7–14** | Convert audio Cam 7–14 (128 tracks) bằng GPU local `faster-whisper` | `[x]` Hoàn tất | **0 quota API** · Đủ **Cam 7–19**: **`208/208`** tracks / `12,543` câu (`cam17_t4_p2..4` AI voice) |
 | **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
 | **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam PDF + Reading Tracker | `[x]` Hoàn tất | 5-tab Studio · Cam 18–19 OCR (8 T1 + charts, 8 T2, 8 Sp) · 65/65 tests pass |
 | **Chặng 3.5** | Reading Studio chuyên biệt (`/reading`) + Writing Studio chuyên biệt (`/writing`) | `[x]` Hoàn tất | 12 đề Cam 16/18/19 (36 passages, 25 MB, auto-grade + key img) · 68/68 tests pass |
@@ -98,7 +98,10 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
   - `hub/ai_provider.py`: `transcribe_audio_only()`, `evaluate_writing_mock()` (chấm 1 lượt cả 2 task, tính `(T1 + 2×T2)/3` bằng Python), `evaluate_speaking_mock()` (chấm 1 lượt cuối buổi Part 1–2–3 theo `FC/LR/GRA/PR*`, chiến lược *Simple & Fluent 6.5*).
   - `hub/routes/exam.py` (`/api/exam/*`) + tự đồng bộ streak (`dictation_sessions` `mode="exam"`, `reading_logs`, `practice_days`, `speaking_sessions` `mode="mock"`, `mistake_log`).
 - [x] **Giao diện `/exam` (`exam.html`, `exam-studio.{css,js}`):** tab `Exam` riêng trên nav, Band Readiness Dashboard, 4 phòng thi Strict Mode (Listening tự chạy Part 1–4 + 2p check, khóa tua; Reading 60p chỉ cho Highlight vàng; Writing 60p chung 2 task + tắt spellcheck + autosave nháp; Speaking Part 1→2 [1p chuẩn bị + nháp + beep + 2p nói]→3), màn hình Review chi tiết + nút nhảy thẳng sang `/listening?track=...`.
-- [x] **Tests:** `tests/test_exam.py` + cập nhật migration test — **`71/71` tests pass**.
+- [x] **Bổ sung 100% đáp án & audio còn thiếu (`fill_missing_keys.py`, `fill_cam17_t4_audio.py`):**
+  - Listening Exam **Cam 15–19:** **`20/20` đề đạt `40/40` đáp án** (`+52` Cam 16–19 từ ảnh key gốc via Gemini Vision, `+160` Cam 15 từ web + kiểm tra chéo AI với transcript/ảnh đề) — mọi câu AI đều gắn `aiKeys` → badge **`AI`** trên UI.
+  - Reading **Cam 16/18/19:** **`12/12` đề đạt `40/40` đáp án** (`+32` từ ảnh key gốc via Gemini Vision, gắn badge **`AI`**).
+  - Audio **Cam 7–19:** **`208/208` tracks** (`0` thiếu) — `cam17_t4_p2..4` được tổng hợp từ Audioscript chính thức trong PDF Cam 17 bằng giọng Anh-Anh `edge-tts` (`en-GB-SoniaNeural` / `en-GB-RyanNeural`), gắn cờ **`aiAudio: true`**.
 
 ---
 

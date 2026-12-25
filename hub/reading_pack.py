@@ -100,10 +100,11 @@ def _expand_variants(expected):
     return variants
 
 
-def grade_answers(official_answers, user_answers, q_start=1, q_end=40):
+def grade_answers(official_answers, user_answers, q_start=1, q_end=40, ai_keys=None):
     """Grade user answers against official Cambridge Reading key."""
     official = official_answers if isinstance(official_answers, dict) else {}
     submitted = user_answers if isinstance(user_answers, dict) else {}
+    ai_set = {str(x) for x in (ai_keys or [])}
     items = []
     correct = 0
     total_graded = 0
@@ -113,7 +114,7 @@ def grade_answers(official_answers, user_answers, q_start=1, q_end=40):
         exp = official.get(qs)
         usr = str(submitted.get(qs) or "").strip()
         if exp is None or not str(exp).strip():
-            items.append({"q": q, "user": usr, "expected": "", "ok": None})
+            items.append({"q": q, "user": usr, "expected": "", "ok": None, "aiChecked": False})
             continue
         total_graded += 1
         u_norm = _norm(usr)
@@ -122,7 +123,7 @@ def grade_answers(official_answers, user_answers, q_start=1, q_end=40):
         ok = bool(u_norm and (u_norm in variants or u_nocomma in variants))
         if ok:
             correct += 1
-        items.append({"q": q, "user": usr, "expected": str(exp), "ok": ok})
+        items.append({"q": q, "user": usr, "expected": str(exp), "ok": ok, "aiChecked": qs in ai_set})
 
     est_band = estimate_reading_band(correct, total_graded) if total_graded > 0 else None
     return {

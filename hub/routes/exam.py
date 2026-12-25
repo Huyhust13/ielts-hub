@@ -508,7 +508,7 @@ def reading_grade():
     user_answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
     duration_sec = int(data.get("durationSec") or 0) if str(data.get("durationSec", "")).isdigit() else 0
     strict_mode = bool(data.get("strictMode", True))
-    graded = rpack.grade_answers(test.get("answers", {}), user_answers, q_start=1, q_end=40)
+    graded = rpack.grade_answers(test.get("answers", {}), user_answers, q_start=1, q_end=40, ai_keys=test.get("aiKeys"))
     results = [
         {
             "q": it["q"],
@@ -517,6 +517,7 @@ def reading_grade():
             "expected": it["expected"],
             "ok": bool(it["ok"]) if it["ok"] is not None else False,
             "gradable": it["ok"] is not None,
+            "aiChecked": bool(it.get("aiChecked")),
         }
         for it in graded["items"]
     ]

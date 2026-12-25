@@ -121,6 +121,8 @@ def public_test(test_data):
         "title": test_data["title"],
         "isScanned": bool(test_data.get("isScanned")),
         "audioComplete": bool(test_data.get("audioComplete", True)),
+        "aiAudioParts": list(test_data.get("aiAudioParts") or []),
+        "aiKeyCount": len(test_data.get("aiKeys") or []),
         "hasAnswerKey": bool(test_data.get("hasAnswerKey")),
         "answerCount": int(test_data.get("answerCount", 0)),
         "parts": parts,
@@ -132,6 +134,7 @@ def grade_test(test_data, user_answers):
     book_dir = f"cam{int(test_data['book']):02d}"
     tnum = int(test_data["test"])
     key_map = test_data.get("answers", {}) or {}
+    ai_keys = {str(x) for x in (test_data.get("aiKeys") or [])}
     user_answers = user_answers if isinstance(user_answers, dict) else {}
 
     part_buckets = {p: {"part": p, "correct": 0, "total": 0, "trackId": f"{book_dir}_t{tnum}_p{p}"} for p in (1, 2, 3, 4)}
@@ -161,6 +164,7 @@ def grade_test(test_data, user_answers):
             "expected": expected,
             "ok": ok,
             "gradable": gradable,
+            "aiChecked": qs in ai_keys,
         })
 
     key_img = test_data.get("keyImage", "")
@@ -235,6 +239,7 @@ def grade_part(pack_dir, track_id, user_answers):
     q_end = int(p_obj.get("qEnd", part * 10))
     book_dir = f"cam{book:02d}"
     key_map = test.get("answers", {}) or {}
+    ai_keys = {str(x) for x in (test.get("aiKeys") or [])}
     submitted = user_answers if isinstance(user_answers, dict) else {}
 
     results = []
@@ -258,6 +263,7 @@ def grade_part(pack_dir, track_id, user_answers):
             "expected": expected,
             "ok": ok,
             "gradable": gradable,
+            "aiChecked": qs in ai_keys,
         })
 
     key_img = test.get("keyImage", "")
