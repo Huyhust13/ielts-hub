@@ -427,7 +427,10 @@ class AnkiService:
             if expected is None:
                 diff = html.escape(f"(Type answer: unknown field {m.group(1)})")
             else:  # already wrapped in <code id=typeans>, with typeGood/typeBad/typeMissed spans
-                diff = self.col.compare_answer(expected[0], str(typed or "")[:2000], expected[1])
+                typed_val = str(typed or "")
+                if "; " in expected[0]:
+                    typed_val = re.sub(r"\s*;\s*", "; ", typed_val.strip())
+                diff = self.col.compare_answer(expected[0], typed_val[:2000], expected[1])
             return render_html(text, f'<div class="typeans-result">{diff}</div>')
 
     def _type_expected(self, card, spec):
