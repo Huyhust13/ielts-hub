@@ -1,19 +1,20 @@
-/* Cambridge IELTS Reading Studio (Split-screen Text/PDF + Answer Sheet + Auto-Grader + 7.0 Tracker) */
+/* Cambridge IELTS Reading Studio (CD-IELTS split-screen Text/PDF + Answer Sheet + Bottom Q-Nav + Auto-Grader) */
 (function () {
   "use strict";
 
   var WEAK_TYPES = ["T/F/NG", "Y/N/NG", "Matching Headings", "Matching Info", "Summary", "MCQ"];
   var QUICK_VALUES = ["TRUE", "FALSE", "NOT GIVEN", "YES", "NO"];
+  var LAST_KEY = "ielts-hub-reading-last";
 
   var state = {
     catalog: null,
-    activeBook: 18,
+    activeBook: 19,
     test: null,
     passageId: "p1",     // p1 | p2 | p3 | full
     viewMode: "auto",    // text | pdf
     zoomPct: 100,
     answers: {},         // { qNum: str }
-    activeQ: null,
+    activeQ: 1,
     gradeResult: null,
     selectedWeak: {},
     timerId: null,
@@ -27,6 +28,23 @@
   function $(id) { return document.getElementById(id); }
   function api(m, u, b) { return window.Hub.api(m, u, b); }
   function toast(msg, ms) { if (window.Hub && Hub.toast) Hub.toast(msg, ms); }
+
+  function saveLast() {
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify({
+        book: state.activeBook,
+        testId: state.test ? state.test.id : "",
+        passageId: state.passageId
+      }));
+    } catch (e) {}
+  }
+
+  function loadLast() {
+    try {
+      var d = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+      return (d && typeof d === "object") ? d : null;
+    } catch (e) { return null; }
+  }
 
   function fmtMMSS(sec) {
     var s = Math.max(0, Math.floor(sec || 0));
@@ -57,6 +75,7 @@
     state.timerRunning = false;
     state.timerSec = state.passageId === "full" ? 60 * 60 : 20 * 60;
     $("rdTimerClock").textContent = fmtMMSS(state.timerSec);
+    if (window.CD) CD.updateClockStyle($("rdTimerClock"), state.timerSec);
     $("rdTimerToggle").textContent = "Start timer";
   }
 
@@ -73,6 +92,7 @@
     state.timerId = setInterval(function () {
       state.timerSec -= 1;
       $("rdTimerClock").textContent = fmtMMSS(state.timerSec);
+      if (window.CD) CD.updateClockStyle($("rdTimerClock"), state.timerSec);
       if (state.timerSec <= 0) {
         clearInterval(state.timerId);
         state.timerRunning = false;
@@ -176,9 +196,9 @@
 
   function renderCatalog() {
     var books = (state.catalog && state.catalog.books) || [];
-    var tabs = $("rdBookTabs");
+    var bookSel = $("rdBookSel");
     var testSel = $("rdTestSel");
-    tabs.innerHTML = "";
+    bookSel.innerHTML = "";
     testSel.innerHTML = "";
     if (!books.length) {
       $("rdEmptyState").hidden = false;
@@ -188,24 +208,25 @@
     if (!books.some(function (b) { return b.book === state.activeBook; })) {
       state.activeBook = books[books.length - 1].book;
     }
-    books.forEach(function (b) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "rd-pill" + (b.book === state.activeBook ? " active" : "");
-      btn.textContent = "Cam " + b.book;
-      btn.addEventListener("click", function () {
-        state.activeBook = b.book;
-        renderCatalog();
-        var bo = books.find(function (x) { return x.book === state.activeBook; });
-        if (bo && bo.tests && bo.tests.length) loadTest(bo.tests[0].id);
-      });
-      tabs.appendChild(btn);
+
+    // Books dropdown (newest first: Cam 19 .. Cam 7)
+    books.slice().sort(function (a, b) { return b.book - a.book; }).forEach(function (b) {
+      var opt = document.createElement("option");
+      opt.value = String(b.book);
+      var cnt = (b.tests || []).length;
+      var hasText = (b.tests || []).some(function (t) { return t.hasText; });
+      opt.textContent = "Cam " + b.book + " (" + cnt + "t" + (hasText ? " · Text" : "") + ")";
+      if (b.book === state.activeBook) opt.selected = true;
+      bookSel.appendChild(opt);
     });
+
     var bookObj = books.find(function (b) { return b.book === state.activeBook; });
     (bookObj.tests || []).forEach(function (t) {
       var opt = document.createElement("option");
       opt.value = t.id;
-      opt.textContent = t.title + (t.hasText ? " (Text+PDF)" : " (PDF)") + (t.hasAnswerKey ? " · Key" : "");
+      var kInfo = t.answerCount ? (t.answerCount + "Q key") : (t.hasAnswerKey ? "key img" : "no key");
+      var aiInfo = t.aiKeyCount ? (" · " + t.aiKeyCount + " AI") : "";
+      opt.textContent = t.title + (t.hasText ? " (Text+PDF)" : " (PDF)") + " · " + kInfo + aiInfo;
       if (state.test && state.test.id === t.id) opt.selected = true;
       testSel.appendChild(opt);
     });
@@ -283,6 +304,88 @@
       qTextBox.textContent = qTextAll.join("\n\n");
       qTextBox.hidden = false;
     }
+
+    if (state.test) {
+      $("rdBannerTitle").textContent = state.test.title + " · " +
+        (state.passageId === "full" ? "Full Test (Q1–40)" : ("Passage " + state.passageId[1]));
+      $("rdKeyMeta").textContent = state.test.answerCount
+        ? ("Key: " + state.test.answerCount + "/40")
+        : "No parsed key";
+    }
+  }
+
+  function renderBottomNav() {
+    var range = activeRange();
+    var qsHost = $("rdBottomQs");
+    var flagBtn = $("rdFlagBtn");
+    var prevBtn = $("rdBotPrev");
+    var nextBtn = $("rdBotNext");
+    if (!qsHost) return;
+    qsHost.innerHTML = "";
+
+    var gradeMap = {};
+    if (state.gradeResult && Array.isArray(state.gradeResult.items)) {
+      state.gradeResult.items.forEach(function (it) { gradeMap[it.q] = it; });
+    }
+    var flagKey = state.test ? state.test.id : "reading";
+    var flags = window.CD ? CD.getFlagSet(flagKey) : {};
+
+    if (!state.activeQ || state.activeQ < range[0] || state.activeQ > range[1]) {
+      state.activeQ = range[0];
+    }
+
+    var answeredCnt = 0;
+    for (var q = range[0]; q <= range[1]; q++) {
+      (function (qn) {
+        var val = String(state.answers[qn] || "").trim();
+        if (val) answeredCnt++;
+        var g = gradeMap[qn];
+        var cls = "cd-qbox";
+        if (g && g.ok === true) cls += " ok";
+        else if (g && g.ok === false) cls += " miss";
+        else if (val) cls += " answered";
+        if (state.activeQ === qn) cls += " current";
+        if (flags[String(qn)]) cls += " flagged";
+
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = cls;
+        b.textContent = String(qn);
+        b.title = "Question " + qn + (flags[String(qn)] ? " (flagged)" : "");
+        b.addEventListener("click", function () { focusQuestion(qn); });
+        b.addEventListener("contextmenu", function (e) {
+          e.preventDefault();
+          if (window.CD) CD.toggleFlag(flagKey, qn);
+          renderBottomNav();
+        });
+        qsHost.appendChild(b);
+      })(q);
+    }
+
+    var total = range[1] - range[0] + 1;
+    var sumEl = $("rdAnsweredSummary");
+    if (sumEl) sumEl.textContent = answeredCnt + " / " + total + " answered";
+
+    if (flagBtn) {
+      var isFlag = !!flags[String(state.activeQ)];
+      flagBtn.classList.toggle("active", isFlag);
+      flagBtn.textContent = isFlag ? "★ Flagged" : "☆ Flag";
+    }
+    if (prevBtn) prevBtn.disabled = state.activeQ <= range[0];
+    if (nextBtn) nextBtn.disabled = state.activeQ >= range[1];
+  }
+
+  function focusQuestion(qNum) {
+    state.activeQ = qNum;
+    var inp = document.querySelector('.rd-ans-input[data-q="' + qNum + '"]');
+    if (inp) {
+      inp.focus();
+      inp.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    document.querySelectorAll(".rd-ans-cell").forEach(function (c) {
+      c.classList.toggle("active", Number(c.getAttribute("data-q")) === qNum);
+    });
+    renderBottomNav();
   }
 
   function renderAnswerSheet() {
@@ -301,12 +404,14 @@
           (state.activeQ === qNum ? " active" : "") +
           (g && g.ok === true ? " ok" : "") +
           (g && g.ok === false ? " miss" : "");
+        cell.setAttribute("data-q", String(qNum));
         var lbl = document.createElement("span");
         lbl.className = "rd-qnum";
         lbl.textContent = String(qNum);
         var inp = document.createElement("input");
         inp.type = "text";
         inp.className = "rd-ans-input";
+        inp.setAttribute("data-q", String(qNum));
         inp.value = state.answers[qNum] || "";
         inp.placeholder = g && g.expected ? g.expected : "…";
         inp.setAttribute("aria-label", "Question " + qNum);
@@ -315,9 +420,17 @@
           state.activeQ = qNum;
           grid.querySelectorAll(".rd-ans-cell").forEach(function (c) { c.classList.remove("active"); });
           cell.classList.add("active");
+          renderBottomNav();
         });
         inp.addEventListener("input", function () {
           state.answers[qNum] = inp.value;
+          renderBottomNav();
+        });
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (qNum < range[1]) focusQuestion(qNum + 1);
+          }
         });
         cell.appendChild(lbl);
         cell.appendChild(inp);
@@ -334,8 +447,10 @@
 
     var canGrade = !!(state.test && state.test.hasAnswerKey && state.test.answerCount > 0);
     $("rdGradeBtn").disabled = !canGrade;
+    $("rdTopSubmitBtn").disabled = !canGrade;
     $("rdGradeBtn").textContent = canGrade ? "Submit & Auto-Grade" : "No parsed key (use manual log)";
     $("rdShowKeyBtn").hidden = !(state.test && state.test.keyImageUrl);
+    renderBottomNav();
   }
 
   function renderWeakChips() {
@@ -354,10 +469,12 @@
     });
   }
 
-  function loadTest(testId) {
+  function loadTest(testId, keepPassage) {
     state.gradeResult = null;
     state.answers = {};
-    state.activeQ = null;
+    if (!keepPassage) state.passageId = state.passageId || "p1";
+    var range = activeRange();
+    state.activeQ = range[0];
     $("rdGradeBox").hidden = true;
     $("rdKeyImg").hidden = true;
     $("rdEmptyState").hidden = true;
@@ -366,6 +483,7 @@
       state.test = data;
       state.activeBook = data.book;
       state.viewMode = "auto";
+      saveLast();
       renderCatalog();
       document.querySelectorAll("[data-rd-p]").forEach(function (b) {
         b.classList.toggle("active", b.getAttribute("data-rd-p") === state.passageId);
@@ -379,7 +497,7 @@
   }
 
   function submitGrade() {
-    if (!state.test) return;
+    if (!state.test || !state.test.hasAnswerKey || !state.test.answerCount) return;
     var weakTypes = Object.keys(state.selectedWeak).filter(function (k) { return state.selectedWeak[k]; }).join(", ");
     api("POST", "/api/reading/grade/" + encodeURIComponent(state.test.id), {
       passage: state.passageId,
@@ -400,6 +518,7 @@
         $("rdKeyImg").src = res.keyImageUrl;
       }
       renderAnswerSheet();
+      $("rdGradeBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
       if (res.loggedId) {
         toast("Graded & saved to Reading 7.0 log! (Band " + res.estBand + ")");
         loadLogs();
@@ -478,17 +597,29 @@
   }
 
   function bindEvents() {
+    $("rdBookSel").addEventListener("change", function () {
+      var bnum = parseInt($("rdBookSel").value, 10);
+      if (isNaN(bnum)) return;
+      state.activeBook = bnum;
+      var books = (state.catalog && state.catalog.books) || [];
+      var bo = books.find(function (x) { return x.book === bnum; });
+      if (bo && bo.tests && bo.tests.length) loadTest(bo.tests[0].id, true);
+      else renderCatalog();
+    });
     $("rdTestSel").addEventListener("change", function () {
-      if ($("rdTestSel").value) loadTest($("rdTestSel").value);
+      if ($("rdTestSel").value) loadTest($("rdTestSel").value, true);
     });
     document.querySelectorAll("[data-rd-p]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.passageId = btn.getAttribute("data-rd-p");
         state.gradeResult = null;
+        var range = activeRange();
+        state.activeQ = range[0];
         $("rdGradeBox").hidden = true;
         document.querySelectorAll("[data-rd-p]").forEach(function (b) {
           b.classList.toggle("active", b === btn);
         });
+        saveLast();
         resetTimer();
         renderPassagePane();
         renderAnswerSheet();
@@ -523,12 +654,27 @@
     });
 
     $("rdGradeBtn").addEventListener("click", submitGrade);
+    $("rdTopSubmitBtn").addEventListener("click", submitGrade);
     $("rdShowKeyBtn").addEventListener("click", function () {
       var img = $("rdKeyImg");
       if (!state.test || !state.test.keyImageUrl) return;
       img.src = state.test.keyImageUrl;
       img.hidden = !img.hidden;
     });
+    $("rdFlagBtn").addEventListener("click", function () {
+      if (!state.test || !state.activeQ || !window.CD) return;
+      CD.toggleFlag(state.test.id, state.activeQ);
+      renderBottomNav();
+    });
+    $("rdBotPrev").addEventListener("click", function () {
+      var r = activeRange();
+      if (state.activeQ > r[0]) focusQuestion(state.activeQ - 1);
+    });
+    $("rdBotNext").addEventListener("click", function () {
+      var r = activeRange();
+      if (state.activeQ < r[1]) focusQuestion(state.activeQ + 1);
+    });
+
     $("rdManSubmit").addEventListener("click", submitManualLog);
     $("rdPopClose").addEventListener("click", closePop);
     $("rdPopSave").addEventListener("click", savePopToAnki);
@@ -549,13 +695,37 @@
     }
     renderWeakChips();
     bindEvents();
+    if (window.CD) {
+      CD.initSplitter($("rdSplit"), $("rdDivider"), "ielts-hub-split-reading");
+      CD.initFontScale($("rdFontDec"), $("rdFontInc"), $("rdFontReset"), $("rdRoot"), "ielts-hub-font-reading");
+    }
     api("GET", "/api/reading/catalog").then(function (cat) {
       state.catalog = cat;
-      renderCatalog();
-      var firstBook = (cat.books || []).find(function (x) { return x.book === 18; }) || (cat.books || [])[0];
-      if (firstBook && firstBook.tests && firstBook.tests.length) {
-        loadTest(firstBook.tests[0].id);
+      var books = (cat.books || []).slice().sort(function (a, b) { return b.book - a.book; });
+      if (!books.length) {
+        renderCatalog();
+        return;
       }
+      var saved = loadLast();
+      var chosenTestId = "";
+      if (saved && saved.testId) {
+        var found = books.some(function (bk) {
+          return (bk.tests || []).some(function (t) { return t.id === saved.testId; });
+        });
+        if (found) {
+          chosenTestId = saved.testId;
+          state.activeBook = saved.book;
+          if (["p1", "p2", "p3", "full"].indexOf(saved.passageId) >= 0) {
+            state.passageId = saved.passageId;
+          }
+        }
+      }
+      if (!chosenTestId && books[0].tests && books[0].tests.length) {
+        state.activeBook = books[0].book;
+        chosenTestId = books[0].tests[0].id;
+      }
+      renderCatalog();
+      if (chosenTestId) loadTest(chosenTestId, true);
     }).catch(function (e) {
       toast("Failed to load Reading catalog: " + e.message, 4000);
     });

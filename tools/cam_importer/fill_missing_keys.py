@@ -8,6 +8,7 @@ Never prints API key values.
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import json
 import os
@@ -334,12 +335,86 @@ def rebuild_indexes():
     print(f"Rebuilt reading/index.json ({r_total} tests).", flush=True)
 
 
+def fill_reading_from_pages(books: tuple[int, ...], api_key: str, model: str):
+    """For Reading tests with NO official answer key image (e.g. Cam 15), solve Q1..40 from the actual passage+question pages using Gemini Vision and mark all AI-checked."""
+    print("\n=== FILLING READING KEYS FROM QUESTION PAGES (NO KEY IMAGE) ===", flush=True)
+    r_base = PACK_DIR / "reading"
+    for b in books:
+        bdir = r_base / f"cam{b:02d}"
+        if not bdir.is_dir():
+            continue
+        for tj in sorted(bdir.glob("t[1-4].json")):
+            obj = json.loads(tj.read_text(encoding="utf-8"))
+            answers = dict(obj.get("answers") or {})
+            missing = [q for q in range(1, 41) if str(q) not in answers or not str(answers[str(q)]).strip()]
+            if not missing:
+                continue
+            key_fn = obj.get("keyImage", "")
+            if key_fn and (bdir / key_fn).is_file():
+                continue  # handled by fill_from_key_image
+
+            ai_keys = set(str(x) for x in (obj.get("aiKeys") or []))
+            added = 0
+            for p_obj in obj.get("passages", []):
+                qs, qe = int(p_obj["qStart"]), int(p_obj["qEnd"])
+                p_miss = [q for q in range(qs, qe + 1) if str(q) not in answers or not str(answers[str(q)]).strip()]
+                if not p_miss:
+                    continue
+                pg_imgs = [bdir / fn for fn in p_obj.get("pages", []) if (bdir / fn).is_file()]
+                if not pg_imgs:
+                    continue
+                miss_str = ", ".join(str(q) for q in p_miss)
+                prompt = (
+                    f"You are an expert Cambridge IELTS Academic Reading examiner.\n"
+                    f"Solve Questions {qs}-{qe} for {obj['title']} Passage {p_obj['part']} "
+                    f"from the attached passage & question page images.\n"
+                    f"Return ONLY a JSON object with exact answers for these question numbers: [{miss_str}].\n"
+                    "Rules:\n"
+                    '- Keys MUST be question number strings like "1", "14".\n'
+                    "- Follow the word limit printed on the question sheet strictly.\n"
+                    "- Use exact Cambridge formats: TRUE/FALSE/NOT GIVEN, YES/NO/NOT GIVEN, uppercase A-J for letters, lowercase Roman numerals (i, ii, iii, iv, v, vi, vii, viii, ix, x, xi, xii) for headings.\n"
+                    '- If two questions are "IN EITHER ORDER" (e.g. choose TWO letters), give "B / E" for both slots.\n'
+                    "- Return ONLY the JSON object, no explanations."
+                )
+                try:
+                    res = call_gemini_json(api_key, model, prompt, images=pg_imgs[:7])
+                    for q in p_miss:
+                        val = clean_val(res.get(str(q), ""))
+                        if val:
+                            answers[str(q)] = val
+                            ai_keys.add(str(q))
+                            added += 1
+                except Exception as e:
+                    print(f"    {obj['id']} p{p_obj['part']} page-solve warning: {e}", flush=True)
+                time.sleep(1.2)
+
+            obj["answers"] = {str(q): answers[str(q)] for q in range(1, 41) if str(q) in answers}
+            obj["answerCount"] = len(obj["answers"])
+            obj["hasAnswerKey"] = obj["answerCount"] > 0
+            if added:
+                obj["keySource"] = obj.get("keySource") or "ai"
+            obj["aiKeys"] = sorted(ai_keys, key=lambda x: int(x) if x.isdigit() else 999)
+            tj.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+            still = [q for q in range(1, 41) if str(q) not in obj["answers"]]
+            print(f"  {obj['id']} (page-solve): +{added} -> {obj['answerCount']}/40 | still={still}", flush=True)
+
+
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--section", choices=("all", "listening", "reading"), default="reading")
+    ap.add_argument("--books", type=int, nargs="+", default=list(range(7, 20)))
+    args = ap.parse_args()
+
     api_key, model = load_gemini_config()
-    print(f"Using Gemini model: {model}", flush=True)
-    fill_from_key_image("listening_exam", (16, 17, 18, 19), api_key, model)
-    fill_from_key_image("reading", (16, 18, 19), api_key, model)
-    fill_cam15_listening(api_key, model)
+    print(f"Using Gemini model: {model} | section={args.section} | books={args.books}", flush=True)
+    books_t = tuple(args.books)
+    if args.section in ("all", "listening"):
+        fill_from_key_image("listening_exam", books_t, api_key, model)
+        if 15 in books_t:
+            fill_cam15_listening(api_key, model)
+    if args.section in ("all", "reading"):
+        fill_from_key_image("reading", books_t, api_key, model)
+        fill_reading_from_pages(books_t, api_key, model)
     rebuild_indexes()
     print("\nALL DONE!", flush=True)
 

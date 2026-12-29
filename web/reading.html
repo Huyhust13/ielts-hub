@@ -13,57 +13,72 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/cd-ielts.css">
 <link rel="stylesheet" href="/static/reading-studio.css">
 </head>
 <body class="hub">
 <nav id="appNav"></nav>
-<div class="wrap">
+<div class="wrap cd-wrap" id="rdRoot">
 
-  <header class="page-head">
-    <div>
-      <h1>Reading Studio</h1>
-      <p>Cambridge Academic Reading · Goal: <b>Hold Band 7.0</b> · Click words in Text Mode to save to Anki, or view crisp PDF pages.</p>
+  <!-- CD-IELTS Sticky Top Bar -->
+  <header class="cd-topbar">
+    <div class="cd-top-left">
+      <span class="cd-brand-pill is-reading">Reading</span>
+      <select class="cd-select" id="rdBookSel" aria-label="Choose Cambridge book"></select>
+      <select class="cd-select" id="rdTestSel" aria-label="Choose test"></select>
     </div>
-    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+
+    <div class="cd-top-mid">
+      <span class="cd-clock" id="rdTimerClock">20:00</span>
+      <button class="cd-top-btn" id="rdTimerToggle" type="button">Start timer</button>
+      <button class="cd-top-btn" id="rdTimerReset" type="button">Reset</button>
+    </div>
+
+    <div class="cd-top-right">
+      <div class="cd-top-seg" role="group" aria-label="Passage view mode">
+        <button class="cd-seg-btn" id="rdViewText" type="button">Text</button>
+        <button class="cd-seg-btn" id="rdViewPdf" type="button">PDF</button>
+      </div>
+      <button class="cd-top-btn" id="rdHlBtn" type="button" hidden>Highlight</button>
+      <select class="cd-select" id="rdZoomSel" aria-label="PDF zoom" hidden>
+        <option value="85">85%</option>
+        <option value="100" selected>100%</option>
+        <option value="125">125%</option>
+      </select>
+      <div class="cd-font-group" aria-label="Text size">
+        <button type="button" id="rdFontDec" title="Decrease text size">A-</button>
+        <button type="button" id="rdFontReset" title="Reset text size">100%</button>
+        <button type="button" id="rdFontInc" title="Increase text size">A+</button>
+      </div>
+      <button class="cd-top-btn primary" id="rdTopSubmitBtn" type="button">Submit</button>
+      <button class="cd-top-btn" id="themeToggle" type="button">Dark</button>
+    </div>
   </header>
-
-  <section class="card" style="margin-bottom:14px">
-    <div class="rd-nav-bar" style="margin-bottom:8px">
-      <div id="rdBookTabs" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-      <select class="rd-select" id="rdTestSel" aria-label="Choose test"></select>
-    </div>
-    <div class="rd-nav-bar" style="margin-bottom:0">
-      <button class="rd-pill active" type="button" data-rd-p="p1">Passage 1 (Q1–13)</button>
-      <button class="rd-pill" type="button" data-rd-p="p2">Passage 2 (Q14–26)</button>
-      <button class="rd-pill" type="button" data-rd-p="p3">Passage 3 (Q27–40)</button>
-      <button class="rd-pill" type="button" data-rd-p="full">Full Test (Q1–40)</button>
-    </div>
-  </section>
 
   <section class="card" id="rdEmptyState" hidden>
     <p class="muted" style="margin:0;text-align:center;padding:24px 0">No Cambridge Reading pack found yet. Run <code>tools/cam_importer/extract_reading.py</code> to extract Reading passages &amp; answer keys.</p>
   </section>
 
   <section id="rdStage">
-    <div class="rd-toolbar">
-      <span class="rd-clock" id="rdTimerClock">20:00</span>
-      <button class="btn small" id="rdTimerToggle" type="button">Start timer</button>
-      <button class="btn small" id="rdTimerReset" type="button">Reset</button>
-      <span class="spacer"></span>
-      <button class="rd-pill" id="rdViewText" type="button">Text mode</button>
-      <button class="rd-pill" id="rdViewPdf" type="button">PDF pages</button>
-      <button class="btn small" id="rdHlBtn" type="button" hidden>Highlight selection</button>
-      <select class="rd-select" id="rdZoomSel" aria-label="PDF zoom" hidden>
-        <option value="85">85%</option>
-        <option value="100" selected>100%</option>
-        <option value="125">125%</option>
-      </select>
+    <div class="cd-part-banner">
+      <div>
+        <strong id="rdBannerTitle">Academic Reading</strong>
+        <span class="muted small" id="rdBannerSub" style="margin-left:8px">Goal: Hold Band 7.0 · Click words in Text mode to look up &amp; save to Anki.</span>
+      </div>
+      <span class="muted small" id="rdAnsweredSummary">0 / 13 answered</span>
     </div>
 
-    <div class="rd-split">
-      <div class="rd-pane" id="rdPassagePane"></div>
-      <div class="rd-pane">
-        <h3 style="margin:0 0 8px">Questions &amp; Answer Sheet</h3>
+    <!-- Resizable 50/50 CD-IELTS Split-Screen -->
+    <div class="cd-split" id="rdSplit">
+      <div class="cd-pane cd-pane-left" id="rdPassagePane"></div>
+
+      <div class="cd-divider" id="rdDivider" role="separator" aria-orientation="vertical" title="Drag to resize panes (double-click to reset)"></div>
+
+      <div class="cd-pane cd-pane-right" id="rdRightPane">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap">
+          <h3 style="margin:0;font-size:0.98rem">Questions &amp; Answer Sheet</h3>
+          <span class="muted small mono" id="rdKeyMeta"></span>
+        </div>
         <div class="rd-questions-text" id="rdQuestionsText" hidden></div>
         <div class="rd-quick-chips" id="rdQuickChips"></div>
         <div class="rd-ans-grid" id="rdAnsGrid"></div>
@@ -83,35 +98,56 @@
         <img class="rd-key-img" id="rdKeyImg" alt="Official Reading Answer Key" hidden>
       </div>
     </div>
+
+    <!-- CD-IELTS Sticky Bottom Question Navigator Bar -->
+    <footer class="cd-bottombar" id="rdBottomBar" aria-label="Reading navigator">
+      <div class="cd-part-tabs">
+        <button class="cd-part-tab active" type="button" data-rd-p="p1">Passage 1 (1–13)</button>
+        <button class="cd-part-tab" type="button" data-rd-p="p2">Passage 2 (14–26)</button>
+        <button class="cd-part-tab" type="button" data-rd-p="p3">Passage 3 (27–40)</button>
+        <button class="cd-part-tab" type="button" data-rd-p="full">Full (1–40)</button>
+      </div>
+      <div class="cd-qboxes" id="rdBottomQs"></div>
+      <div class="cd-nav-actions">
+        <button class="cd-flag-btn" id="rdFlagBtn" type="button" title="Flag current question for review">☆ Flag</button>
+        <button class="cd-nav-arrow" id="rdBotPrev" type="button" aria-label="Previous question">←</button>
+        <button class="cd-nav-arrow" id="rdBotNext" type="button" aria-label="Next question">→</button>
+      </div>
+    </footer>
   </section>
 
-  <section class="card" style="margin-top:16px">
-    <h2 style="margin-top:0">Reading 7.0 Maintenance Log</h2>
-    <p class="small" style="font-weight:600;margin:0 0 10px" id="rdStats">Target: Hold 7.0</p>
-    <div class="rd-nav-bar">
-      <span class="muted small">Weak types:</span>
-      <div id="rdWeakChips" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+  <!-- Collapsible Reading 7.0 Maintenance Log drawer -->
+  <details class="card cd-drawer" id="rdLogDrawer">
+    <summary>
+      <span>Reading 7.0 Maintenance Log</span>
+      <span class="muted small mono" id="rdStats">Target: Hold 7.0</span>
+    </summary>
+    <div class="cd-drawer-body">
+      <div class="rd-nav-bar">
+        <span class="muted small">Weak types:</span>
+        <div id="rdWeakChips" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+      </div>
+      <div class="rd-nav-bar">
+        <select class="rd-select" id="rdManBook" aria-label="Book"></select>
+        <select class="rd-select" id="rdManTest" aria-label="Test">
+          <option value="1">Test 1</option>
+          <option value="2">Test 2</option>
+          <option value="3">Test 3</option>
+          <option value="4">Test 4</option>
+        </select>
+        <select class="rd-select" id="rdManPassage" aria-label="Passage">
+          <option value="full" data-total="40">Full Test (40q)</option>
+          <option value="p1" data-total="13">Passage 1 (13q)</option>
+          <option value="p2" data-total="13">Passage 2 (13q)</option>
+          <option value="p3" data-total="14">Passage 3 (14q)</option>
+        </select>
+        <input class="rd-select mono" id="rdManCorrect" type="number" min="0" max="40" value="30" style="width:74px" aria-label="Correct count">
+        <input class="rd-select" id="rdManNotes" style="flex:1;min-width:160px" placeholder="Manual log note (e.g. paper test / Cam 7–14)…">
+        <button class="btn primary small" id="rdManSubmit" type="button">Log score</button>
+      </div>
+      <div id="rdLogsList" style="margin-top:8px"></div>
     </div>
-    <div class="rd-nav-bar">
-      <select class="rd-select" id="rdManBook" aria-label="Book"></select>
-      <select class="rd-select" id="rdManTest" aria-label="Test">
-        <option value="1">Test 1</option>
-        <option value="2">Test 2</option>
-        <option value="3">Test 3</option>
-        <option value="4">Test 4</option>
-      </select>
-      <select class="rd-select" id="rdManPassage" aria-label="Passage">
-        <option value="full" data-total="40">Full Test (40q)</option>
-        <option value="p1" data-total="13">Passage 1 (13q)</option>
-        <option value="p2" data-total="13">Passage 2 (13q)</option>
-        <option value="p3" data-total="14">Passage 3 (14q)</option>
-      </select>
-      <input class="rd-select mono" id="rdManCorrect" type="number" min="0" max="40" value="30" style="width:74px" aria-label="Correct count">
-      <input class="rd-select" id="rdManNotes" style="flex:1;min-width:160px" placeholder="Manual log note (e.g. paper test / Cam 7–14)…">
-      <button class="btn primary small" id="rdManSubmit" type="button">Log score</button>
-    </div>
-    <div id="rdLogsList" style="margin-top:8px"></div>
-  </section>
+  </details>
 
 </div>
 
@@ -128,6 +164,7 @@
 </div>
 
 <script src="/static/app.js"></script>
+<script src="/static/cd-ielts.js"></script>
 <script src="/static/reading-studio.js"></script>
 </body>
 </html>

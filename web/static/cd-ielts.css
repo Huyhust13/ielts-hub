@@ -1,0 +1,533 @@
+/* Shared Computer-Delivered IELTS (CD-IELTS / Inspera-inspired) layout system.
+ * Used by /listening, /reading, and /writing. Respects light/dark theme tokens from app.css.
+ */
+
+/* Full-bleed exam canvas */
+.cd-wrap {
+  max-width: 1520px;
+  padding: 10px 14px 18px;
+}
+
+/* Authentic CD-IELTS dark-slate / high-contrast sticky top bar */
+.cd-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: #132033;
+  color: #f8fafc;
+  border: 1px solid #24354e;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+}
+:root[data-theme="dark"] .cd-topbar {
+  background: #0d1624;
+  border-color: #26364d;
+}
+.cd-top-left,
+.cd-top-mid,
+.cd-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cd-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(59, 130, 246, 0.22);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.38);
+  white-space: nowrap;
+}
+.cd-brand-pill.is-reading { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.38); }
+.cd-brand-pill.is-writing { background: rgba(245, 158, 11, 0.22); color: #fde68a; border-color: rgba(251, 191, 36, 0.38); }
+
+.cd-select {
+  border: 1px solid #334a6b;
+  background: #1c2c44;
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  max-width: 240px;
+}
+.cd-select:hover,
+.cd-select:focus {
+  border-color: #60a5fa;
+  outline: none;
+}
+.cd-select option {
+  background: #1c2c44;
+  color: #f8fafc;
+}
+
+.cd-top-btn {
+  border: 1px solid #334a6b;
+  background: #1c2c44;
+  color: #e2e8f0;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s;
+}
+.cd-top-btn:hover {
+  background: #273c5c;
+  border-color: #60a5fa;
+}
+.cd-top-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cd-top-btn.active {
+  background: #2563eb;
+  border-color: #60a5fa;
+  color: #fff;
+}
+.cd-top-btn.primary {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+  color: #fff;
+  font-weight: 700;
+}
+.cd-top-btn.primary:hover { background: #2563eb; }
+.cd-top-btn.success {
+  background: #059669;
+  border-color: #34d399;
+  color: #fff;
+  font-weight: 700;
+}
+.cd-top-btn.success:hover { background: #047857; }
+
+.cd-top-seg {
+  display: inline-flex;
+  background: #0f1a2b;
+  border: 1px solid #2b405f;
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.cd-top-seg .cd-seg-btn {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cd-top-seg .cd-seg-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.cd-top-seg .cd-seg-btn.active {
+  background: #2563eb;
+  color: #fff;
+}
+
+.cd-font-group {
+  display: inline-flex;
+  border: 1px solid #334a6b;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.cd-font-group button {
+  border: none;
+  border-right: 1px solid #334a6b;
+  background: #1c2c44;
+  color: #e2e8f0;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.cd-font-group button:last-child { border-right: none; }
+.cd-font-group button:hover { background: #273c5c; }
+
+/* Timer clock */
+.cd-clock {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  font-size: 1.05rem;
+  padding: 4px 11px;
+  border-radius: 8px;
+  background: #0f1a2b;
+  border: 1px solid #334a6b;
+  color: #f8fafc;
+  min-width: 68px;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+.cd-clock.warn {
+  background: rgba(217, 119, 6, 0.28);
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+.cd-clock.danger {
+  background: rgba(220, 38, 38, 0.34);
+  border-color: #f87171;
+  color: #fecaca;
+  animation: cdPulse 0.9s infinite alternate;
+}
+@keyframes cdPulse { to { opacity: 0.58; } }
+
+.cd-top-meta {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
+/* CD-IELTS part instruction banner */
+.cd-part-banner {
+  padding: 9px 14px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid #132033;
+  font-size: 0.86rem;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+:root[data-theme="dark"] .cd-part-banner { border-left-color: #60a5fa; }
+
+/* Full-viewport resizable 50/50 split-screen */
+.cd-split {
+  --cd-left: 52%;
+  --cd-font-scale: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.cd-divider { display: none; }
+
+@media (min-width: 960px) {
+  .cd-split {
+    grid-template-columns: minmax(320px, var(--cd-left)) 10px minmax(320px, 1fr);
+    gap: 0;
+    height: calc(100vh - 188px);
+    min-height: 500px;
+    max-height: 920px;
+    align-items: stretch;
+  }
+  .cd-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    user-select: none;
+    touch-action: none;
+    position: relative;
+  }
+  .cd-divider::before {
+    content: "";
+    width: 3px;
+    height: 48px;
+    border-radius: 99px;
+    background: var(--line);
+    transition: background 0.15s, height 0.15s;
+  }
+  .cd-divider:hover::before,
+  .cd-divider.dragging::before {
+    background: var(--accent);
+    height: 84px;
+  }
+  .cd-pane-left,
+  .cd-pane-right {
+    height: 100%;
+    overflow-y: auto;
+    min-width: 0;
+  }
+}
+
+.cd-pane {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  font-size: calc(0.96rem * var(--cd-font-scale, 1));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cd-pane::-webkit-scrollbar { width: 8px; height: 8px; }
+.cd-pane::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  border-radius: 99px;
+}
+.cd-pane::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+
+/* Writing full-height essay editor */
+.cd-essay-input {
+  width: 100%;
+  flex: 1;
+  min-height: 360px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(1rem * var(--cd-font-scale, 1));
+  line-height: 1.68;
+  resize: vertical;
+  outline: none;
+}
+.cd-essay-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cd-editor-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 0.78rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+/* Authentic sticky CD-IELTS Bottom Question Navigator Bar */
+.cd-bottombar {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.08);
+}
+.cd-part-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cd-part-tab {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.cd-part-tab:hover { border-color: var(--accent); }
+.cd-part-tab.active {
+  background: #132033;
+  border-color: #132033;
+  color: #fff;
+}
+:root[data-theme="dark"] .cd-part-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.cd-qboxes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 160px;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+.cd-qbox {
+  position: relative;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.08s, border-color 0.1s;
+}
+.cd-qbox:hover { border-color: var(--accent); }
+.cd-qbox.answered {
+  background: #132033;
+  border-color: #132033;
+  color: #fff;
+}
+:root[data-theme="dark"] .cd-qbox.answered {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
+}
+.cd-qbox.current {
+  box-shadow: 0 0 0 2px var(--accent);
+  border-color: var(--accent);
+}
+.cd-qbox.flagged::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: #f59e0b;
+  border: 1.5px solid var(--surface);
+}
+.cd-qbox.ok {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+.cd-qbox.miss {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.cd-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.cd-nav-arrow {
+  border: 1px solid var(--line);
+  background: #132033;
+  color: #fff;
+  border-radius: 6px;
+  padding: 5px 11px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+:root[data-theme="dark"] .cd-nav-arrow { background: #1e293b; border-color: #475569; }
+.cd-nav-arrow:hover { opacity: 0.9; }
+.cd-nav-arrow:disabled { opacity: 0.35; cursor: not-allowed; }
+.cd-flag-btn {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.cd-flag-btn.active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #f59e0b;
+  color: #b45309;
+}
+:root[data-theme="dark"] .cd-flag-btn.active { color: #fde68a; }
+
+/* Collapsible secondary drawer (Logs / History) below exam shell */
+.cd-drawer {
+  margin-top: 14px;
+  padding: 0;
+  overflow: hidden;
+}
+.cd-drawer > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  user-select: none;
+}
+.cd-drawer > summary::-webkit-details-marker { display: none; }
+.cd-drawer > summary::after {
+  content: "▾";
+  font-size: 0.9rem;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.cd-drawer[open] > summary { border-bottom: 1px solid var(--line); }
+.cd-drawer[open] > summary::after { transform: rotate(180deg); }
+.cd-drawer-body { padding: 14px 16px; }
+
+/* Compact word count pill inside dark top bar */
+.cd-wc-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  white-space: nowrap;
+}
+.cd-wc-pill.ok {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.4);
+}
+.cd-wc-pill.ps-wc-ok {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.4);
+}
+.cd-wc-pill.ps-wc-low {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+@media (max-width: 959px) {
+  .cd-wrap { padding: 8px 10px 16px; }
+  .cd-topbar { position: static; padding: 8px 10px; }
+  .cd-bottombar { border-radius: 8px; padding: 7px 9px; }
+  .cd-qboxes { order: 3; width: 100%; }
+}

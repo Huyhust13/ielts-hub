@@ -512,46 +512,36 @@
   vertical-align: middle;
   letter-spacing: 0.03em;
 }
+.ds-practice-card {
+  margin-bottom: 0;
+  font-size: calc(1rem * var(--cd-font-scale, 1));
+}
 .ds-pt-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--bg);
-  margin-bottom: 12px;
-}
-.ds-pt-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);
-  gap: 14px;
-  align-items: start;
+  margin-bottom: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 .ds-pt-pages {
   display: flex;
   flex-direction: column;
   gap: 10px;
   align-items: center;
-  max-height: 76vh;
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
+  padding: 4px;
 }
 .ds-pt-pages img {
   max-width: 100%;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: #fff;
-}
-.ds-pt-right {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-  background: var(--bg);
 }
 .ds-pt-sheet {
   display: flex;
@@ -562,10 +552,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 5px 9px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--bg);
+}
+.ds-pt-row.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.ds-pt-row.ok {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+}
+.ds-pt-row.miss {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
 }
 .ds-pt-row:focus-within {
   border-color: var(--accent);

@@ -91,8 +91,60 @@
     partTestSet: {},
     ptAnswers: {},
     ptResult: null,
-    ptLastMissed: []
+    ptLastMissed: [],
+    ptActiveQ: null,
+    activeTest: 1
   };
+
+  var LAST_KEY = "ielts-hub-listening-last";
+
+  function saveLastSelection() {
+    try {
+      var payload = {
+        book: state.activeBook,
+        trackId: state.track ? state.track.id : "",
+        mode: state.mode
+      };
+      localStorage.setItem(LAST_KEY, JSON.stringify(payload));
+    } catch (e) {}
+  }
+
+  function loadLastSelection() {
+    try {
+      var d = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+      return (d && typeof d === "object") ? d : null;
+    } catch (e) { return null; }
+  }
+
+  function findTrackMeta(trackId) {
+    var books = (state.catalog && state.catalog.books) || [];
+    for (var i = 0; i < books.length; i++) {
+      var tests = books[i].tests || [];
+      for (var j = 0; j < tests.length; j++) {
+        var parts = tests[j].parts || [];
+        for (var k = 0; k < parts.length; k++) {
+          if (parts[k].id === trackId) {
+            return { book: books[i].book, test: tests[j].test, part: parts[k], testObj: tests[j], bookObj: books[i] };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function firstAvailablePart(bookObj, preferredTest) {
+    if (!bookObj) return null;
+    var tests = bookObj.tests || [];
+    var tObj = preferredTest ? tests.find(function (t) { return t.test === preferredTest; }) : null;
+    var order = tObj ? [tObj].concat(tests.filter(function (t) { return t !== tObj; })) : tests;
+    for (var i = 0; i < order.length; i++) {
+      var parts = order[i].parts || [];
+      for (var j = 0; j < parts.length; j++) {
+        if (!parts[j].missing) return parts[j];
+      }
+    }
+    return null;
+  }
 
   function $(id) { return document.getElementById(id); }
   function toast(msg, ms) { if (window.Hub && Hub.toast) Hub.toast(msg, ms); }
@@ -621,7 +673,7 @@
   function renderResume() {
     var box = $("dsResume");
     var r = state.catalog && state.catalog.resumeTrack;
-    if (!r || !r.trackId) {
+    if (!r || !r.trackId || (state.track && state.track.id === r.trackId)) {
       box.hidden = true;
       return;
     }
@@ -633,118 +685,173 @@
 
   function renderLibrary() {
     var books = (state.catalog && state.catalog.books) || [];
-    var tabs = $("dsBookTabs");
-    var list = $("dsTestsList");
-    tabs.innerHTML = "";
-    list.innerHTML = "";
-    if (!books.length) {
-      var empty = document.createElement("div");
-      empty.className = "ds-empty";
-      empty.textContent = "No Cambridge pack found yet. Run tools/cam_importer/convert.py to populate data/ielts-pack/.";
-      list.appendChild(empty);
-      return;
-    }
+    var bookSel = $("dsBookSel");
+    var testSel = $("dsTestSel");
+    var partSel = $("dsPartSel");
+    if (!bookSel || !testSel || !partSel) return;
+    bookSel.innerHTML = "";
+    testSel.innerHTML = "";
+    partSel.innerHTML = "";
+    if (!books.length) return;
+
     if (!books.some(function (b) { return b.book === state.activeBook; })) {
       state.activeBook = books[books.length - 1].book;
     }
-    books.forEach(function (b) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ds-pill" + (b.book === state.activeBook ? " active" : "");
-      btn.textContent = "Cam " + b.book;
-      btn.addEventListener("click", function () {
-        state.activeBook = b.book;
-        renderLibrary();
+    var progressMap = (state.catalog && state.catalog.progress) || {};
+
+    // Books dropdown (newest first: Cam 19 .. Cam 7)
+    books.slice().sort(function (a, b) { return b.book - a.book; }).forEach(function (b) {
+      var opt = document.createElement("option");
+      opt.value = String(b.book);
+      var totalP = 0, availP = 0, doneP = 0;
+      (b.tests || []).forEach(function (t) {
+        (t.parts || []).forEach(function (p) {
+          totalP++;
+          if (!p.missing) availP++;
+          var pr = progressMap[p.id];
+          var segTot = p.practiceSegmentCount || p.segmentCount || 0;
+          if (pr && segTot && pr.completedCount >= segTot) doneP++;
+        });
       });
-      tabs.appendChild(btn);
+      opt.textContent = "Cam " + b.book + (doneP ? " (" + doneP + "/" + availP + " done)" : " (" + availP + "p)");
+      if (b.book === state.activeBook) opt.selected = true;
+      bookSel.appendChild(opt);
     });
 
     var bookObj = books.find(function (b) { return b.book === state.activeBook; });
-    var progressMap = (state.catalog && state.catalog.progress) || {};
-    (bookObj.tests || []).forEach(function (t) {
-      var grp = document.createElement("div");
-      grp.className = "ds-test-group";
-      var h = document.createElement("div");
-      h.className = "ds-test-title";
-      h.textContent = t.title;
-      grp.appendChild(h);
+    var tests = (bookObj && bookObj.tests) || [];
+    if (state.track && state.track.book === state.activeBook) {
+      state.activeTest = state.track.test;
+    } else if (!tests.some(function (t) { return t.test === state.activeTest; }) && tests.length) {
+      state.activeTest = tests[0].test;
+    }
 
-      var grid = document.createElement("div");
-      grid.className = "ds-parts-grid";
-      (t.parts || []).forEach(function (p) {
+    tests.forEach(function (t) {
+      var opt = document.createElement("option");
+      opt.value = String(t.test);
+      var ptCount = (t.parts || []).filter(function (p) { return !p.missing && state.partTestSet[p.id]; }).length;
+      opt.textContent = t.title + (ptCount === 4 ? " · 40Q" : (ptCount ? " · " + (ptCount * 10) + "Q" : ""));
+      if (t.test === state.activeTest) opt.selected = true;
+      testSel.appendChild(opt);
+    });
+
+    var testObj = tests.find(function (t) { return t.test === state.activeTest; }) || tests[0];
+    if (testObj) {
+      (testObj.parts || []).forEach(function (p) {
+        var opt = document.createElement("option");
+        opt.value = p.id;
+        opt.disabled = !!p.missing;
+        var tags = [];
+        if (!p.missing && state.partTestSet[p.id]) tags.push("10Q");
+        if (!p.missing && p.aiAudio) tags.push("AI");
+        var pr = progressMap[p.id];
+        var segTot = p.practiceSegmentCount || p.segmentCount || 0;
+        var pct = (pr && segTot) ? Math.min(100, Math.round((pr.completedCount / segTot) * 100)) : 0;
+        var suffix = p.missing ? " · missing" : (pct ? " · " + pct + "%" : (p.duration ? " · " + fmtTime(p.duration) : ""));
+        opt.textContent = "Part " + p.part + (tags.length ? " [" + tags.join("·") + "]" : "") +
+          (p.topic ? " — " + p.topic : "") + suffix;
+        if (state.track && state.track.id === p.id) opt.selected = true;
+        partSel.appendChild(opt);
+      });
+    }
+    renderBottomNav();
+  }
+
+  function renderBottomNav() {
+    var partsHost = $("dsBottomParts");
+    var qsHost = $("dsBottomQs");
+    var flagBtn = $("dsFlagBtn");
+    var prevBtn = $("dsBotPrev");
+    var nextBtn = $("dsBotNext");
+    if (!partsHost || !qsHost) return;
+    partsHost.innerHTML = "";
+    qsHost.innerHTML = "";
+
+    var books = (state.catalog && state.catalog.books) || [];
+    var bookObj = books.find(function (b) { return b.book === state.activeBook; });
+    var testObj = bookObj && (bookObj.tests || []).find(function (t) { return t.test === state.activeTest; });
+
+    if (testObj) {
+      (testObj.parts || []).forEach(function (p) {
         var btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "ds-part-btn" + (state.track && state.track.id === p.id ? " active" : "");
+        btn.className = "cd-part-tab" + (state.track && state.track.id === p.id ? " active" : "");
         btn.disabled = !!p.missing;
-
-        var row = document.createElement("div");
-        row.className = "ds-part-row";
-        var lbl = document.createElement("span");
-        lbl.textContent = "Part " + p.part;
-        if (!p.missing && state.partTestSet[p.id]) {
-          var ptb = document.createElement("span");
-          ptb.className = "ds-pt-badge";
-          ptb.textContent = "10Q";
-          ptb.title = "Includes Cambridge 10-question sheet + answer key";
-          lbl.appendChild(ptb);
-        }
-        if (!p.missing && p.aiAudio) {
-          var aib = document.createElement("span");
-          aib.className = "ds-ai-tag";
-          aib.textContent = "AI";
-          aib.title = "Audio synthesized from official Cambridge audioscript";
-          lbl.appendChild(aib);
-        }
-        row.appendChild(lbl);
-        if (p.missing) {
-          var badge = document.createElement("span");
-          badge.className = "ds-badge-miss";
-          badge.textContent = "Missing audio";
-          row.appendChild(badge);
-        } else {
-          var dur = document.createElement("span");
-          dur.className = "muted small mono";
-          dur.textContent = fmtTime(p.duration);
-          row.appendChild(dur);
-        }
-        btn.appendChild(row);
-
-        if (p.topic) {
-          var tp = document.createElement("div");
-          tp.className = "ds-part-topic";
-          tp.textContent = p.topic;
-          btn.appendChild(tp);
-        }
-
-        if (!p.missing) {
-          var pr = progressMap[p.id];
-          var total = p.practiceSegmentCount || p.segmentCount || 0;
-          var done = pr ? pr.completedCount : 0;
-          var pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-          var meta = document.createElement("div");
-          meta.className = "ds-part-meta";
-          var left = document.createElement("span");
-          left.textContent = done + "/" + total + " sents";
-          var right = document.createElement("span");
-          right.textContent = pr && pr.accuracyAvg ? pr.accuracyAvg + "% avg" : (pct ? pct + "%" : "");
-          meta.appendChild(left);
-          meta.appendChild(right);
-          btn.appendChild(meta);
-
-          var bar = document.createElement("div");
-          bar.className = "ds-bar";
-          var fill = document.createElement("span");
-          fill.style.width = pct + "%";
-          bar.appendChild(fill);
-          btn.appendChild(bar);
-
-          btn.addEventListener("click", function () { loadTrack(p.id); });
-        }
-        grid.appendChild(btn);
+        btn.textContent = "Part " + p.part + (state.partTestSet[p.id] ? " (10Q)" : "");
+        btn.addEventListener("click", function () {
+          loadTrack(p.id, state.mode);
+        });
+        partsHost.appendChild(btn);
       });
-      grp.appendChild(grid);
-      list.appendChild(grp);
+    }
+
+    var isPT = state.mode === "part_test" && state.track && state.track.partTest;
+    if (flagBtn) flagBtn.hidden = !isPT;
+
+    if (isPT) {
+      var pt = state.track.partTest;
+      var flags = window.CD ? CD.getFlagSet(state.track.id) : {};
+      var resMap = {};
+      if (state.ptResult && Array.isArray(state.ptResult.results)) {
+        state.ptResult.results.forEach(function (r) { resMap[String(r.q)] = r; });
+      }
+      if (state.ptActiveQ === null || state.ptActiveQ < pt.qStart || state.ptActiveQ > pt.qEnd) {
+        state.ptActiveQ = pt.qStart;
+      }
+      for (var q = pt.qStart; q <= pt.qEnd; q++) {
+        (function (qn) {
+          var b = document.createElement("button");
+          b.type = "button";
+          var val = String(state.ptAnswers[String(qn)] || "").trim();
+          var r = resMap[String(qn)];
+          var cls = "cd-qbox";
+          if (r && r.gradable) cls += r.ok ? " ok" : " miss";
+          else if (val) cls += " answered";
+          if (state.ptActiveQ === qn) cls += " current";
+          if (flags[String(qn)]) cls += " flagged";
+          b.className = cls;
+          b.textContent = String(qn);
+          b.title = "Question " + qn + (flags[String(qn)] ? " (flagged)" : "");
+          b.addEventListener("click", function () { focusPtQuestion(qn); });
+          b.addEventListener("contextmenu", function (e) {
+            e.preventDefault();
+            if (window.CD) CD.toggleFlag(state.track.id, qn);
+            renderBottomNav();
+          });
+          qsHost.appendChild(b);
+        })(q);
+      }
+      if (flagBtn) {
+        var isFlagged = !!flags[String(state.ptActiveQ)];
+        flagBtn.classList.toggle("active", isFlagged);
+        flagBtn.textContent = isFlagged ? "★ Flagged" : "☆ Flag";
+      }
+      if (prevBtn) prevBtn.disabled = state.ptActiveQ <= pt.qStart;
+      if (nextBtn) nextBtn.disabled = state.ptActiveQ >= pt.qEnd;
+    } else {
+      var info = document.createElement("span");
+      info.className = "muted small mono";
+      info.style.padding = "0 6px";
+      info.textContent = state.visibleSegs.length
+        ? ("Sentence " + (state.pos + 1) + " / " + state.visibleSegs.length)
+        : "—";
+      qsHost.appendChild(info);
+      if (prevBtn) prevBtn.disabled = state.pos <= 0;
+      if (nextBtn) nextBtn.disabled = state.pos >= state.visibleSegs.length - 1;
+    }
+  }
+
+  function focusPtQuestion(qNum) {
+    state.ptActiveQ = qNum;
+    var inp = document.querySelector('.ds-pt-inp[data-q="' + qNum + '"]');
+    if (inp) {
+      inp.focus();
+      inp.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    document.querySelectorAll(".ds-pt-row").forEach(function (r) {
+      r.classList.toggle("active", Number(r.getAttribute("data-q")) === qNum);
     });
+    renderBottomNav();
   }
 
   function renderTrackStats() {
@@ -884,23 +991,40 @@
     var sheet = $("dsPtSheet");
     sheet.innerHTML = "";
     var inputs = [];
+    var resMap = {};
+    if (state.ptResult && Array.isArray(state.ptResult.results)) {
+      state.ptResult.results.forEach(function (r) { resMap[String(r.q)] = r; });
+    }
     for (var q = pt.qStart; q <= pt.qEnd; q++) {
       (function (qn, idx) {
         var row = document.createElement("div");
-        row.className = "ds-pt-row";
+        var r = resMap[String(qn)];
+        row.className = "ds-pt-row" +
+          (state.ptActiveQ === qn ? " active" : "") +
+          (r && r.gradable ? (r.ok ? " ok" : " miss") : "");
+        row.setAttribute("data-q", String(qn));
         var num = document.createElement("span");
         num.className = "ds-pt-qnum";
         num.textContent = qn + ".";
         var inp = document.createElement("input");
         inp.type = "text";
         inp.className = "ds-pt-inp";
+        inp.setAttribute("data-q", String(qn));
         inp.setAttribute("autocomplete", "off");
         inp.setAttribute("spellcheck", "false");
         inp.value = state.ptAnswers[String(qn)] || "";
+        inp.addEventListener("focus", function () {
+          state.ptActiveQ = qn;
+          sheet.querySelectorAll(".ds-pt-row").forEach(function (rr) {
+            rr.classList.toggle("active", rr === row);
+          });
+          renderBottomNav();
+        });
         inp.addEventListener("input", function () {
           state.ptAnswers[String(qn)] = inp.value;
           updatePtCount();
           savePtDraft();
+          renderBottomNav();
         });
         inp.addEventListener("keydown", function (e) {
           if (e.key === "Enter") {
@@ -917,6 +1041,7 @@
     }
     updatePtCount();
     renderPartTestResult();
+    renderBottomNav();
   }
 
   function renderPartTestResult() {
@@ -1039,6 +1164,7 @@
   function renderModeUI() {
     var isPT = state.mode === "part_test";
     var ptPane = $("dsPartTestPane");
+    var practiceCard = $("dsPracticeCard");
     var sentCtrl = $("dsSentenceControls");
     var dictPane = $("dsDictationPane");
     var clozePane = $("dsClozePane");
@@ -1048,6 +1174,7 @@
       stopPlayback(true);
       stopRecording();
       ptPane.hidden = false;
+      if (practiceCard) practiceCard.hidden = true;
       sentCtrl.hidden = true;
       dictPane.hidden = true;
       clozePane.hidden = true;
@@ -1059,11 +1186,13 @@
         b.classList.toggle("active", b.getAttribute("data-mode") === "part_test");
       });
       renderPartTestSheet();
+      renderBottomNav();
       return;
     }
 
     pausePtAudio();
     ptPane.hidden = true;
+    if (practiceCard) practiceCard.hidden = false;
     sentCtrl.hidden = false;
     $("dsErrorTags").hidden = false;
     $("dsJumpStrip").hidden = false;
@@ -1101,6 +1230,7 @@
     renderErrorTags();
     renderJumpStrip();
     renderTrackStats();
+    renderBottomNav();
   }
 
   function renderCloze(seg) {
@@ -1279,6 +1409,8 @@
     api("GET", "/api/listening/tracks/" + encodeURIComponent(trackId)).then(function (data) {
       state.track = data;
       state.activeBook = data.book;
+      state.activeTest = data.test;
+      state.ptActiveQ = data.partTest ? data.partTest.qStart : null;
       state.completed = {};
       state.scores = {};
       state.errorTags = {};
@@ -1317,6 +1449,8 @@
       $("dsStageSub").textContent = (data.topic ? data.topic + " · " : "") +
         fmtTime(data.duration) + " · " + data.practiceSegmentCount + " practice sentences" +
         (data.aiAudio ? " · AI-voiced from official script" : "");
+      saveLastSelection();
+      renderResume();
       renderLibrary();
       renderModeUI();
     }).catch(function (e) {
@@ -1334,9 +1468,33 @@
       var params = new URLSearchParams(location.search);
       var reqTrack = params.get("track");
       var reqMode = params.get("mode");
+      var validModes = ["part_test", "dictation", "cloze", "shadow"];
       if (reqTrack && /^cam\d{2}_t[1-4]_p[1-4]$/.test(reqTrack)) {
-        var validMode = ["part_test", "dictation", "cloze", "shadow"].indexOf(reqMode) >= 0 ? reqMode : null;
-        loadTrack(reqTrack, validMode);
+        loadTrack(reqTrack, validModes.indexOf(reqMode) >= 0 ? reqMode : null);
+        return;
+      }
+      // Restore last-selected Cam/Test/Part/Mode from localStorage
+      var saved = loadLastSelection();
+      if (saved && saved.trackId) {
+        var meta = findTrackMeta(saved.trackId);
+        if (meta && !meta.part.missing) {
+          var sm = validModes.indexOf(saved.mode) >= 0 ? saved.mode : null;
+          loadTrack(saved.trackId, sm);
+          return;
+        }
+      }
+      // Fallback: server resumeTrack -> first available track of newest book
+      if (cat.resumeTrack && cat.resumeTrack.trackId && findTrackMeta(cat.resumeTrack.trackId)) {
+        loadTrack(cat.resumeTrack.trackId);
+        return;
+      }
+      var books = (cat.books || []).slice().sort(function (a, b) { return b.book - a.book; });
+      for (var i = 0; i < books.length; i++) {
+        var first = firstAvailablePart(books[i]);
+        if (first) {
+          loadTrack(first.id);
+          return;
+        }
       }
     }).catch(function (e) {
       toast("Could not load catalog: " + e.message, 4000);
@@ -1404,9 +1562,66 @@
         stopPlayback(true);
         stopRecording();
         state.mode = btn.getAttribute("data-mode");
+        saveLastSelection();
         renderModeUI();
         scheduleSaveProgress();
       });
+    });
+
+    // Compact dropdown selectors (Cam / Test / Part)
+    $("dsBookSel").addEventListener("change", function () {
+      var bnum = parseInt($("dsBookSel").value, 10);
+      if (isNaN(bnum)) return;
+      state.activeBook = bnum;
+      var books = (state.catalog && state.catalog.books) || [];
+      var bObj = books.find(function (b) { return b.book === bnum; });
+      var first = firstAvailablePart(bObj);
+      if (first) {
+        loadTrack(first.id, state.mode);
+      } else {
+        saveLastSelection();
+        renderLibrary();
+      }
+    });
+    $("dsTestSel").addEventListener("change", function () {
+      var tnum = parseInt($("dsTestSel").value, 10);
+      if (isNaN(tnum)) return;
+      state.activeTest = tnum;
+      var books = (state.catalog && state.catalog.books) || [];
+      var bObj = books.find(function (b) { return b.book === state.activeBook; });
+      var first = firstAvailablePart(bObj, tnum);
+      if (first) {
+        loadTrack(first.id, state.mode);
+      } else {
+        renderLibrary();
+      }
+    });
+    $("dsPartSel").addEventListener("change", function () {
+      var tid = $("dsPartSel").value;
+      if (tid) loadTrack(tid, state.mode);
+    });
+
+    // CD-IELTS Bottom Navigator actions
+    $("dsFlagBtn").addEventListener("click", function () {
+      if (!state.track || !state.track.partTest || !state.ptActiveQ || !window.CD) return;
+      CD.toggleFlag(state.track.id, state.ptActiveQ);
+      renderBottomNav();
+    });
+    $("dsBotPrev").addEventListener("click", function () {
+      if (state.mode === "part_test" && state.track && state.track.partTest) {
+        var pt = state.track.partTest;
+        if (state.ptActiveQ > pt.qStart) focusPtQuestion(state.ptActiveQ - 1);
+      } else {
+        goToPos(state.pos - 1, true);
+      }
+    });
+    $("dsBotNext").addEventListener("click", function () {
+      if (state.mode === "part_test" && state.track && state.track.partTest) {
+        var pt = state.track.partTest;
+        if (state.ptActiveQ < pt.qEnd) focusPtQuestion(state.ptActiveQ + 1);
+      } else {
+        goToPos(state.pos + 1, true);
+      }
     });
 
     $("dsClozeLevel").addEventListener("change", function (e) {
@@ -1512,6 +1727,10 @@
       if (sp === 1.0) opt.selected = true;
       speedSel.appendChild(opt);
     });
+    if (window.CD) {
+      CD.initSplitter($("dsPtSplit"), $("dsPtDivider"), "ielts-hub-split-listening");
+      CD.initFontScale($("dsFontDec"), $("dsFontInc"), $("dsFontReset"), $("dsRoot"), "ielts-hub-font-listening");
+    }
     loadCatalog();
     loadSessions();
   }

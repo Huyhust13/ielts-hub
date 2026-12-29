@@ -20,6 +20,7 @@ PRIVATE_PAGES = {"/": "today.html", "/today": "today.html", "/vocab": "vocab.htm
                  "/speaking": "speaking.html", "/exam": "exam.html", "/shadowing": "shadowing.html",
                  "/settings": "settings.html", "/guide": "guide.html"}
 STATIC = {"app.css", "app.js", "editor.css", "editor.js",
+          "cd-ielts.css", "cd-ielts.js",
           "shadowing-studio.css", "shadowing-studio.js",
           "dictation-studio.css", "dictation-studio.js",
           "speaking-studio.css", "speaking-studio.js",

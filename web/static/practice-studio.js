@@ -94,6 +94,10 @@
     document.querySelectorAll(".ps-pane").forEach(function (p) {
       p.hidden = p.id !== "psPane-" + tab;
     });
+    var isWriting = tab === "writing";
+    if ($("wrTimerGroup")) $("wrTimerGroup").hidden = !isWriting;
+    if ($("psWordCount")) $("psWordCount").hidden = !isWriting;
+    if ($("psWritingRun")) $("psWritingRun").hidden = !isWriting;
     if (tab === "words") loadTodayWords();
     if (tab === "reading") loadReading();
     if (tab === "mistakes") loadMistakes();
@@ -204,15 +208,49 @@
     updateWordCount();
   }
 
+  function draftKey() {
+    var idx = $("psWritingPicker") ? ($("psWritingPicker").value || "0") : "0";
+    return "ielts-hub-writing-draft-" + state.wTask + "-" + idx;
+  }
+
+  function saveDraft() {
+    try {
+      var val = $("psEssay").value;
+      if (val.trim()) localStorage.setItem(draftKey(), val);
+      else localStorage.removeItem(draftKey());
+      var ds = $("wrDraftState");
+      if (ds) ds.textContent = val.trim() ? "Draft saved locally" : "Draft autosaves locally";
+    } catch (e) {}
+  }
+
+  function restoreDraft() {
+    try {
+      var val = localStorage.getItem(draftKey()) || "";
+      $("psEssay").value = val;
+      var ds = $("wrDraftState");
+      if (ds) ds.textContent = val.trim() ? "Restored saved draft" : "Draft autosaves locally";
+    } catch (e) {}
+    updateWordCount();
+  }
+
   function renderWritingPrompt() {
     var list = currentWritingList();
     var idx = parseInt($("psWritingPicker").value, 10) || 0;
     var p = list[idx];
     if (!p) return;
     $("psWritingPrompt").textContent = p.prompt || "";
+    var instr = $("wrInstruction");
+    if (instr) {
+      if (state.wTask === "task1") {
+        instr.innerHTML = "<b>Academic Writing Task 1</b><br>You should spend about <b>20 minutes</b> on this task. Write at least <b>150 words</b>.";
+      } else {
+        instr.innerHTML = "<b>Academic Writing Task 2</b><br>You should spend about <b>40 minutes</b> on this task. Write at least <b>250 words</b>.";
+      }
+    }
     var img = $("psWritingChart");
     if (p.chartUrl) {
       img.src = p.chartUrl;
+      img.classList.remove("expanded");
       img.hidden = false;
     } else {
       img.hidden = true;
@@ -225,6 +263,7 @@
       li.textContent = c;
       ul.appendChild(li);
     });
+    restoreDraft();
   }
 
   function updateWordCount() {
@@ -233,7 +272,9 @@
     var target = state.wTask === "task1" ? 150 : 250;
     var el = $("psWordCount");
     el.textContent = wc + " / " + target + "+ words";
-    el.className = wc >= target ? "ps-wc-ok mono small" : "ps-wc-low mono small";
+    el.className = "cd-wc-pill " + (wc >= target ? "ps-wc-ok ok" : "ps-wc-low");
+    var m = $("wrWordMirror");
+    if (m) m.textContent = "Words: " + wc + " (min " + target + ")";
   }
 
   function resetWritingTimer() {
@@ -242,6 +283,7 @@
     state.timerRunning = false;
     state.timerSec = state.wTask === "task1" ? 20 * 60 : 40 * 60;
     $("psTimerClock").textContent = fmtMMSS(state.timerSec);
+    if (window.CD) CD.updateClockStyle($("psTimerClock"), state.timerSec);
     $("psTimerToggle").textContent = "Start timer";
   }
 
@@ -258,6 +300,7 @@
     state.timerId = setInterval(function () {
       state.timerSec -= 1;
       $("psTimerClock").textContent = fmtMMSS(state.timerSec);
+      if (window.CD) CD.updateClockStyle($("psTimerClock"), state.timerSec);
       if (state.timerSec <= 0) {
         clearInterval(state.timerId);
         state.timerRunning = false;
@@ -314,7 +357,7 @@
       .catch(function (e) { toast(e.message, 4500); })
       .finally(function () {
         btn.disabled = false;
-        btn.textContent = "Evaluate (Hold 6.0–6.5)";
+        btn.textContent = "Evaluate (6.0–6.5)";
       });
   }
 
@@ -563,7 +606,23 @@
       });
     });
     $("psWritingPicker").addEventListener("change", renderWritingPrompt);
-    $("psEssay").addEventListener("input", updateWordCount);
+    $("psEssay").addEventListener("input", function () {
+      updateWordCount();
+      saveDraft();
+    });
+    if ($("psWritingChart")) {
+      $("psWritingChart").addEventListener("click", function () {
+        $("psWritingChart").classList.toggle("expanded");
+      });
+    }
+    if ($("wrClearDraftBtn")) {
+      Hub.armed($("wrClearDraftBtn"), "Clear?", function () {
+        $("psEssay").value = "";
+        saveDraft();
+        updateWordCount();
+        toast("Draft cleared.");
+      });
+    }
     $("psTimerToggle").addEventListener("click", toggleWritingTimer);
     $("psTimerReset").addEventListener("click", resetWritingTimer);
     $("psWritingRun").addEventListener("click", runWritingEval);
@@ -619,6 +678,10 @@
       previewBand();
     }
     bindEvents();
+    if (window.CD) {
+      CD.initSplitter($("wrSplit"), $("wrDivider"), "ielts-hub-split-writing");
+      CD.initFontScale($("wrFontDec"), $("wrFontInc"), $("wrFontReset"), $("wrRoot"), "ielts-hub-font-writing");
+    }
 
     api("GET", "/api/practice/prompts").then(function (d) {
       state.data = d;

@@ -14,8 +14,9 @@
 | **Dữ liệu Cam 7–14** | Convert audio Cam 7–14 (128 tracks) bằng GPU local `faster-whisper` | `[x]` Hoàn tất | **0 quota API** · Đủ **Cam 7–19**: **`208/208`** tracks / `12,543` câu (`cam17_t4_p2..4` AI voice) |
 | **Chặng 2** | AI Speaking Coach (Mode A: Push-to-Talk, Simple & Fluent 6.0–6.5) | `[x]` Hoàn tất | Gemini Free Tier + Groq Free Tier + `edge-tts` + Offline Mode · 61/61 tests pass |
 | **Chặng 3** | Writing ↔ Speaking Bridge (`/practice`) + Local OCR Cam PDF + Reading Tracker | `[x]` Hoàn tất | 5-tab Studio · Cam 18–19 OCR (8 T1 + charts, 8 T2, 8 Sp) · 65/65 tests pass |
-| **Chặng 3.5** | Reading Studio chuyên biệt (`/reading`) + Writing Studio chuyên biệt (`/writing`) | `[x]` Hoàn tất | 12 đề Cam 16/18/19 (36 passages, 25 MB, auto-grade + key img) · 68/68 tests pass |
-| **Chặng 3.8** | **CD-IELTS Mock Exam Center (`/exam`)** — Đủ 4 kỹ năng thi thử Strict | `[x]` Hoàn tất | Migration #6 (`mock_attempts`) · 17 Listening mocks (`12 MB`, 0 quota) + R/W/S · 71/71 tests pass |
+| **Chặng 3.5** | Reading Studio chuyên biệt (`/reading`) + Writing Studio chuyên biệt (`/writing`) | `[x]` Hoàn tất | Đủ **Cam 7–19** (`52` đề / `156` passages, `40/40` đáp án kèm nhãn `AI`) |
+| **Chặng 3.8** | **CD-IELTS Mock Exam Center (`/exam`)** — Đủ 4 kỹ năng thi thử Strict | `[x]` Hoàn tất | Migration #6 (`mock_attempts`) · 20 Listening mocks (`40/40`) + R/W/S |
+| **Chặng 3.9** | **Giao diện CD-IELTS máy tính (`/listening`, `/reading`, `/writing`)** + Dropdown lưu lựa chọn | `[x]` Hoàn tất | `cd-ielts.{css,js}`, chia đôi kéo thả 50/50, bottom Q-nav, lưu `localStorage` |
 | **Chặng 4** | AI Speaking Mode B (Realtime Voice) + Go-Live thay `english-hub` | `[~]` Đã Go-Live trên Pi | Live tại `https://pi-server.tailc7bedc.ts.net` (còn Mode B Realtime Voice) |
 
 ---
@@ -76,10 +77,10 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
 
 ## Chặng 3.5 — Reading Studio (`/reading`) & Writing Studio (`/writing`) `[x]`
 
-- [x] `tools/cam_importer/extract_reading.py` (CPU, **0 quota**) đã trích **12 đề Reading hoàn chỉnh** (`36` passages, **`25 MB`**):
-  - **Cam 18** (`4/4` tests): hỗ trợ cả **Text Mode** (tra từ + lưu Anki + tô highlight vàng) lẫn **PDF Pages** + ảnh đáp án + `36–39/40` đáp án auto-grade.
-  - **Cam 16 & Cam 19** (`8/8` tests): **PDF Pages** sắc nét (zoom `85% / 100% / 125%`) + ảnh đáp án + `34–40/40` đáp án auto-grade.
-  - *(Mở rộng sau: tăng `clip` OCR header từ `25%` → `35%` để lấy thêm Cam 15, Cam 17, và Cam 7–14.)*
+- [x] `tools/cam_importer/extract_reading.py` + `extract_reading_keys.py` (CPU, **0 quota**) đã trích **đầy đủ 52 đề Reading Cam 7–19** (`156` passages, `40/40` đáp án auto-grade cho cả `52/52` đề):
+  - **Cam 18** (`4/4` tests): hỗ trợ cả **Text Mode** (tra từ + lưu Anki + tô highlight vàng) lẫn **PDF Pages**.
+  - **Cam 7–17 & Cam 19** (`48/48` tests): **PDF Pages** sắc nét (zoom `85% / 100% / 125%`) + ảnh Key gốc (`Cam 7–14, 16–19`, chuẩn hóa Cam 12 `Test 5–8 → 1–4`, xử lý trang lặp Cam 11 & watermark Cam 13 T4) + `Cam 15` giải bằng Gemini Vision từ trang đề gốc (toàn bộ `40/40` gắn nhãn **`AI`**).
+  - Các câu OCR sót trên `Cam 7–14, 16–19` được bổ sung từ ảnh Key gốc bằng Gemini Vision và gắn **`aiKeys`** (hiển thị badge **`AI`** trên UI).
 - [x] Backend [reading_pack.py](file:///home/huy/Code/04_Personal/ielts-hub/hub/reading_pack.py) + [reading.py](file:///home/huy/Code/04_Personal/ielts-hub/hub/routes/reading.py): ẩn đáp án trước khi chấm, chấm thông minh (`flavour / flavor`, `(food) consumption`, `string(s)`, `t`/`f`/`ng`), tự lưu vào `reading_logs`.
 - [x] Giao diện `/reading` ([reading.html](file:///home/huy/Code/04_Personal/ielts-hub/web/reading.html), `reading-studio.{css,js}`): chia đôi màn hình kiểu thi máy IELTS, timer `20m/60m`, bảng trả lời Q1–40 kèm chip `TRUE/FALSE/NOT GIVEN/YES/NO`, và Reading 7.0 Maintenance Log.
 - [x] Tách chuyên biệt `/writing` ([writing.html](file:///home/huy/Code/04_Personal/ielts-hub/web/writing.html), giữ `/practice` trả `200` cho link cũ), chuyển mặc định sang **Task 1 / Task 2**, giữ nguyên Daily Writing Log & History.
@@ -102,6 +103,19 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
   - Listening Exam **Cam 15–19:** **`20/20` đề đạt `40/40` đáp án** (`+52` Cam 16–19 từ ảnh key gốc via Gemini Vision, `+160` Cam 15 từ web + kiểm tra chéo AI với transcript/ảnh đề) — mọi câu AI đều gắn `aiKeys` → badge **`AI`** trên UI.
   - Reading **Cam 16/18/19:** **`12/12` đề đạt `40/40` đáp án** (`+32` từ ảnh key gốc via Gemini Vision, gắn badge **`AI`**).
   - Audio **Cam 7–19:** **`208/208` tracks** (`0` thiếu) — `cam17_t4_p2..4` được tổng hợp từ Audioscript chính thức trong PDF Cam 17 bằng giọng Anh-Anh `edge-tts` (`en-GB-SoniaNeural` / `en-GB-RyanNeural`), gắn cờ **`aiAudio: true`**.
+
+---
+
+## Chặng 3.9 — Giao diện CD-IELTS máy tính & Dropdown lưu lựa chọn `[x]`
+
+- [x] **Hệ thống layout CD-IELTS dùng chung (`web/static/cd-ielts.{css,js}`):**
+  - Thanh top bar tối sắc nét (đồng bộ light/dark), timer đếm ngược đổi màu (`<5p` vàng, `<1p` đỏ), chỉnh cỡ chữ (`A- / 100% / A+`).
+  - Màn hình chia đôi **50/50 kéo thả thanh ngăn** (lưu tỷ lệ trong `localStorage`, double-click reset 50/50).
+  - **Bottom Question Navigator Bar** cố định đáy (tab Part/Passage/Task + ô số câu `1..10` / `1..40` hiện trạng thái đã làm / đang chọn / gắn cờ Flag / đúng / sai + nút `← / →`).
+  - Các phần log/history phụ (`Recent listening sessions`, `Reading 7.0 Maintenance Log`, `Daily Writing Log & History`) thu gọn vào ngăn `<details class="cd-drawer">` bên dưới.
+- [x] **`/listening`:** thay sidebar 13 nút Cam bằng **dropdown gọn (`Cam ▾ · Test ▾ · Part ▾`)**, tự lưu & khôi phục lựa chọn gần nhất (`ielts-hub-listening-last` trong `localStorage`), chia đôi 50/50 cho chế độ `1 · Part Test (10Q)`.
+- [x] **`/reading`:** dropdown `Cam 7–19 ▾ · Test 1–4 ▾` lưu lựa chọn (`ielts-hub-reading-last`), chia đôi Text/PDF + Answer Sheet, bottom bar `Passage 1–3 / Full` + `Q1–40`.
+- [x] **`/writing`:** chia đôi Đề bài/biểu đồ Task 1 (click phóng to) ↔ Khung viết toàn chiều cao tự lưu nháp (`localStorage` theo đề), bottom bar chuyển `Part 1 · Task 1` / `Part 2 · Task 2`.
 
 ---
 

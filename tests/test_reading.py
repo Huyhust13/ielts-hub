@@ -148,3 +148,29 @@ def test_reading_api_hides_answers_grades_logs_and_isolates(tmp_path):
     assert b.get("/api/reading/logs").get_json()["logs"] == []
     assert b.delete(f"/api/reading/logs/{gbody['loggedId']}").status_code == 404
     assert a.delete(f"/api/reading/logs/{gbody['loggedId']}").status_code == 200
+
+
+def test_cd_ielts_static_and_studio_pages(tmp_path):
+    app = _app_with_reading(tmp_path)
+    conn = db.connect(app.config["DATABASE"])
+    users.create_user(conn, "huy", "Huy", "password123", "Asia/Ho_Chi_Minh")
+    conn.close()
+    c = app.test_client()
+    assert c.get("/static/cd-ielts.css").status_code == 200
+    assert c.get("/static/cd-ielts.js").status_code == 200
+
+    login(c, "huy")
+    lp = c.get("/listening")
+    assert lp.status_code == 200
+    lhtml = lp.get_data(as_text=True)
+    assert "cd-ielts.css" in lhtml and 'id="dsBookSel"' in lhtml and 'id="dsBottomBar"' in lhtml
+
+    rp = c.get("/reading")
+    assert rp.status_code == 200
+    rhtml = rp.get_data(as_text=True)
+    assert "cd-ielts.css" in rhtml and 'id="rdBookSel"' in rhtml and 'id="rdBottomBar"' in rhtml
+
+    wp = c.get("/writing")
+    assert wp.status_code == 200
+    whtml = wp.get_data(as_text=True)
+    assert "cd-ielts.css" in whtml and 'id="wrSplit"' in whtml and 'id="psWritingBottomBar"' in whtml

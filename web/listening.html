@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Listening Dictation · IELTS Hub</title>
+<title>Listening Studio · IELTS Hub</title>
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,71 +13,78 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/cd-ielts.css">
 <link rel="stylesheet" href="/static/dictation-studio.css">
 </head>
 <body class="hub">
 <nav id="appNav"></nav>
-<div class="wrap">
+<div class="wrap cd-wrap" id="dsRoot">
 
-  <header class="page-head">
-    <div>
-      <h1>Listening Dictation Studio</h1>
-      <p>Cambridge IELTS 7–19 · Listen, type, check endings (<b>-s/-ed</b>), and save words to Anki. Want YouTube shadowing? <a href="/shadowing">Open Shadowing Studio</a>.</p>
+  <!-- CD-IELTS Sticky Top Bar (compact dropdowns + mode switcher) -->
+  <header class="cd-topbar" id="dsTopBar">
+    <div class="cd-top-left">
+      <span class="cd-brand-pill">Listening</span>
+      <select class="cd-select" id="dsBookSel" aria-label="Choose Cambridge book"></select>
+      <select class="cd-select" id="dsTestSel" aria-label="Choose test"></select>
+      <select class="cd-select" id="dsPartSel" aria-label="Choose part"></select>
     </div>
-    <button class="theme-btn" id="themeToggle" type="button">Dark</button>
+
+    <div class="cd-top-mid">
+      <div class="cd-top-seg" role="tablist" aria-label="Listening mode">
+        <button class="cd-seg-btn" type="button" data-mode="part_test">1 · Part Test (10Q)</button>
+        <button class="cd-seg-btn active" type="button" data-mode="dictation">2 · Dictation</button>
+        <button class="cd-seg-btn" type="button" data-mode="cloze">3 · Cloze</button>
+        <button class="cd-seg-btn" type="button" data-mode="shadow">4 · Shadow</button>
+      </div>
+    </div>
+
+    <div class="cd-top-right">
+      <span class="cd-top-meta" id="dsTrackProgress"></span>
+      <div class="cd-font-group" aria-label="Text size">
+        <button type="button" id="dsFontDec" title="Decrease text size">A-</button>
+        <button type="button" id="dsFontReset" title="Reset text size">100%</button>
+        <button type="button" id="dsFontInc" title="Increase text size">A+</button>
+      </div>
+      <button class="cd-top-btn success" id="dsLogBtn" type="button">Log session</button>
+      <button class="cd-top-btn" id="themeToggle" type="button">Dark</button>
+    </div>
   </header>
 
   <section class="card ds-resume" id="dsResume" hidden>
     <div>
-      <div class="muted small">Last session</div>
+      <div class="muted small">Last server session</div>
       <div class="ds-resume-title" id="dsResumeTitle"></div>
     </div>
     <button class="btn primary small" id="dsResumeBtn" type="button">Resume</button>
   </section>
 
-  <div class="ds-layout">
-    <aside class="card ds-sidebar">
-      <h2 style="margin-top:0">Cambridge 7–19</h2>
-      <div class="ds-book-tabs" id="dsBookTabs"></div>
-      <div id="dsTestsList"></div>
-    </aside>
+  <section class="card" id="dsEmptyState">
+    <div class="ds-empty">
+      <b>Pick any Cambridge test part from the dropdowns above to start practicing.</b><br>
+      <span class="small">Tip: Press <code>Tab</code> to replay the sentence and <code>Enter</code> to check &amp; advance. Need YouTube shadowing? <a href="/shadowing">Open Shadowing Studio</a>.</span>
+    </div>
+  </section>
 
-    <main>
-      <section class="card" id="dsEmptyState">
-        <div class="ds-empty">
-          <b>Pick any Cambridge test part on the left to start practicing.</b><br>
-          <span class="small">Tip: Press <code>Tab</code> to replay the sentence and <code>Enter</code> to check &amp; advance.</span>
-        </div>
-      </section>
+  <section id="dsStage" hidden>
+    <div class="cd-part-banner">
+      <div>
+        <strong id="dsStageTitle">—</strong>
+        <span class="muted small" id="dsStageSub" style="margin-left:8px"></span>
+      </div>
+      <span class="muted small">Your last Cam/Test/Part choice is saved automatically.</span>
+    </div>
 
-      <section class="card" id="dsStage" hidden>
-        <div class="ds-stage-head">
-          <div>
-            <h2 class="ds-stage-title" id="dsStageTitle">—</h2>
-            <div class="ds-stage-sub" id="dsStageSub"></div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span class="muted small mono" id="dsTrackProgress"></span>
-            <button class="btn success small" id="dsLogBtn" type="button">Log session</button>
-          </div>
-        </div>
-
-        <div class="ds-modes">
-          <button class="ds-pill" type="button" data-mode="part_test">1 · Part Test (10Q)</button>
-          <button class="ds-pill active" type="button" data-mode="dictation">2 · Full Dictation</button>
-          <button class="ds-pill" type="button" data-mode="cloze">3 · Cloze (Fill blanks)</button>
-          <button class="ds-pill" type="button" data-mode="shadow">4 · Shadow / Read aloud</button>
-        </div>
-
-        <!-- Step 1: Part Test (10Q real Cambridge page + continuous audio) -->
-        <div id="dsPartTestPane" hidden>
-          <div class="ds-empty" id="dsPtEmpty" hidden>
-            <b>Question sheet not extracted for this track yet</b> (available for Cam 15–19).<br>
-            <button class="btn primary small" id="dsPtJumpDictBtn" type="button" style="margin-top:10px">Go straight to Full Dictation →</button>
-          </div>
-          <div id="dsPtBody">
+    <!-- Mode 1: Part Test (10Q CD-IELTS resizable 50/50 split screen) -->
+    <div id="dsPartTestPane" hidden>
+      <div class="card ds-empty" id="dsPtEmpty" hidden>
+        <b>Question sheet not extracted for this track yet</b> (available for Cam 15–19).<br>
+        <button class="btn primary small" id="dsPtJumpDictBtn" type="button" style="margin-top:10px">Go straight to Full Dictation →</button>
+      </div>
+      <div id="dsPtBody">
+        <div class="cd-split" id="dsPtSplit">
+          <div class="cd-pane cd-pane-left">
             <div class="ds-pt-bar">
-              <audio id="dsPtAudio" controls preload="metadata" style="flex:1;min-width:220px;height:36px"></audio>
+              <audio id="dsPtAudio" controls preload="metadata" style="flex:1;min-width:200px;height:36px"></audio>
               <select class="ds-speed" id="dsPtSpeed" aria-label="Part test speed">
                 <option value="0.85">0.85×</option>
                 <option value="1" selected>1.0×</option>
@@ -89,123 +96,141 @@
                 <option value="125">125%</option>
               </select>
             </div>
-            <div class="ds-pt-split">
-              <div class="ds-pt-pages" id="dsPtPages"></div>
-              <div class="ds-pt-right">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                  <strong id="dsPtRangeLbl">Questions 1–10</strong>
-                  <span class="muted small mono" id="dsPtCount">0 / 10</span>
-                </div>
-                <div class="ds-pt-sheet" id="dsPtSheet"></div>
-                <div class="ds-action-row" style="margin-top:12px">
-                  <button class="btn primary small" id="dsPtCheckBtn" type="button">Check Part Answers</button>
-                  <button class="btn small" id="dsPtResetBtn" type="button">Reset</button>
-                </div>
-                <div class="ds-pt-result" id="dsPtResult" hidden>
-                  <div class="ds-pt-score-row">
-                    <span class="ds-pt-score" id="dsPtScore">—</span>
-                    <button class="btn small" id="dsPtKeyBtn" type="button" hidden>Show Key Image</button>
-                  </div>
-                  <img id="dsPtKeyImg" alt="Official Listening Answer Key" hidden style="max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line)">
-                  <div id="dsPtTableWrap" style="margin-top:10px"></div>
-                  <button class="btn success" id="dsPtToDictBtn" type="button" style="width:100%;margin-top:12px">2 · Chép chính tả Part này ngay →</button>
-                </div>
+            <div class="ds-pt-pages" id="dsPtPages"></div>
+          </div>
+
+          <div class="cd-divider" id="dsPtDivider" role="separator" aria-orientation="vertical" title="Drag to resize panes (double-click to reset)"></div>
+
+          <div class="cd-pane cd-pane-right" id="dsPtRightPane">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)">
+              <strong id="dsPtRangeLbl">Questions 1–10</strong>
+              <span class="muted small mono" id="dsPtCount">0 / 10</span>
+            </div>
+            <div class="ds-pt-sheet" id="dsPtSheet"></div>
+            <div class="ds-action-row" style="margin-top:12px">
+              <button class="btn primary small" id="dsPtCheckBtn" type="button">Check Part Answers</button>
+              <button class="btn small" id="dsPtResetBtn" type="button">Reset</button>
+            </div>
+            <div class="ds-pt-result" id="dsPtResult" hidden>
+              <div class="ds-pt-score-row">
+                <span class="ds-pt-score" id="dsPtScore">—</span>
+                <button class="btn small" id="dsPtKeyBtn" type="button" hidden>Show Key Image</button>
               </div>
+              <img id="dsPtKeyImg" alt="Official Listening Answer Key" hidden style="max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line)">
+              <div id="dsPtTableWrap" style="margin-top:10px"></div>
+              <button class="btn success" id="dsPtToDictBtn" type="button" style="width:100%;margin-top:12px">2 · Chép chính tả Part này ngay →</button>
             </div>
           </div>
         </div>
+      </div>
+    </div>
 
-        <div id="dsSentenceControls">
-          <div class="ds-missed-banner" id="dsMissedBanner" hidden></div>
-          <div class="ds-controls">
-            <button class="btn primary small" id="dsPlayBtn" type="button">▶ Play / Replay</button>
-            <select class="ds-speed" id="dsSpeedSel" aria-label="Playback speed"></select>
-            <label class="ds-toggle"><input type="checkbox" id="dsLoopChk"> Loop sentence</label>
-            <label class="ds-toggle"><input type="checkbox" id="dsSkipMetaChk" checked> Skip exam instructions</label>
-            <span class="spacer"></span>
-            <button class="btn small" id="dsPrevBtn" type="button">← Prev</button>
-            <button class="btn small" id="dsNextBtn" type="button">Next →</button>
-          </div>
-
-          <div class="ds-nav-row">
-            <div>
-              <span class="ds-seg-counter" id="dsSegCounter">Sentence 1 of 1</span>
-              <span class="ds-seg-time mono" id="dsSegTime">0:00 – 0:00</span>
-              <span class="ds-meta-tag" id="dsMetaTag" hidden>Exam instruction</span>
-            </div>
-          </div>
+    <!-- Modes 2–4: Focused Dictation / Cloze / Shadow workspace -->
+    <div class="card ds-practice-card" id="dsPracticeCard" hidden>
+      <div id="dsSentenceControls">
+        <div class="ds-missed-banner" id="dsMissedBanner" hidden></div>
+        <div class="ds-controls">
+          <button class="btn primary small" id="dsPlayBtn" type="button">▶ Play / Replay</button>
+          <select class="ds-speed" id="dsSpeedSel" aria-label="Playback speed"></select>
+          <label class="ds-toggle"><input type="checkbox" id="dsLoopChk"> Loop sentence</label>
+          <label class="ds-toggle"><input type="checkbox" id="dsSkipMetaChk" checked> Skip exam instructions</label>
+          <span class="spacer"></span>
+          <button class="btn small" id="dsPrevBtn" type="button">← Prev</button>
+          <button class="btn small" id="dsNextBtn" type="button">Next →</button>
         </div>
 
-        <!-- Mode 1: Full Dictation -->
-        <div id="dsDictationPane">
-          <textarea class="ds-input" id="dsInput" placeholder="Listen and type what you hear…" autocomplete="off" spellcheck="false"></textarea>
-          <div class="ds-action-row">
-            <button class="btn primary small" id="dsCheckBtn" type="button">Check (Enter)</button>
-            <button class="btn small" id="dsHintBtn" type="button">Hint word (Ctrl+H)</button>
-            <button class="btn small" id="dsRevealBtn" type="button">Reveal answer</button>
-          </div>
-          <div class="ds-shortcuts">
-            <span><kbd>Tab</kbd> Replay</span>
-            <span><kbd>Enter</kbd> Check / Next</span>
-            <span><kbd>Ctrl</kbd>+<kbd>H</kbd> Hint</span>
-            <span><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Prev / Next</span>
+        <div class="ds-nav-row">
+          <div>
+            <span class="ds-seg-counter" id="dsSegCounter">Sentence 1 of 1</span>
+            <span class="ds-seg-time mono" id="dsSegTime">0:00 – 0:00</span>
+            <span class="ds-meta-tag" id="dsMetaTag" hidden>Exam instruction</span>
           </div>
         </div>
+      </div>
 
-        <!-- Mode 2: Cloze -->
-        <div id="dsClozePane" hidden>
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-            <span class="muted small">Blank density:</span>
-            <select class="ds-speed" id="dsClozeLevel" aria-label="Cloze difficulty">
-              <option value="easy">Easy (20%)</option>
-              <option value="exam" selected>Exam (35%)</option>
-              <option value="hard">Hard (50%)</option>
-            </select>
-            <span class="muted small">· <kbd>Tab</kbd> next blank · <kbd>Ctrl</kbd>+<kbd>Space</kbd> replay</span>
-          </div>
-          <div class="ds-cloze-box" id="dsClozeBox"></div>
-          <div class="ds-action-row">
-            <button class="btn primary small" id="dsCheckClozeBtn" type="button">Check blanks (Enter)</button>
-            <button class="btn small" id="dsRevealClozeBtn" type="button">Reveal answer</button>
-          </div>
+      <!-- Mode 2: Full Dictation -->
+      <div id="dsDictationPane">
+        <textarea class="ds-input" id="dsInput" placeholder="Listen and type what you hear…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="ds-action-row">
+          <button class="btn primary small" id="dsCheckBtn" type="button">Check (Enter)</button>
+          <button class="btn small" id="dsHintBtn" type="button">Hint word (Ctrl+H)</button>
+          <button class="btn small" id="dsRevealBtn" type="button">Reveal answer</button>
         </div>
-
-        <!-- Mode 3: Shadow / Read Aloud -->
-        <div id="dsShadowPane" hidden>
-          <div class="ds-shadow-box">
-            <div class="ds-shadow-words" id="dsShadowWords"></div>
-            <div class="ds-action-row" style="margin-top:0">
-              <button class="btn small" id="dsRecBtn" type="button">🎙 Record</button>
-              <button class="btn small" id="dsCompareBtn" type="button" disabled>Compare (Native → Mine)</button>
-              <label class="ds-toggle"><input type="checkbox" id="dsEchoChk" checked> Auto-record after audio</label>
-              <button class="btn success small" id="dsShadowDoneBtn" type="button">✓ Mark practiced</button>
-            </div>
-            <div class="ds-shadow-status" id="dsShadowStatus"></div>
-          </div>
+        <div class="ds-shortcuts">
+          <span><kbd>Tab</kbd> Replay</span>
+          <span><kbd>Enter</kbd> Check / Next</span>
+          <span><kbd>Ctrl</kbd>+<kbd>H</kbd> Hint</span>
+          <span><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Prev / Next</span>
         </div>
+      </div>
 
-        <!-- Feedback panel -->
-        <div class="ds-feedback" id="dsFeedback" hidden>
-          <div class="ds-fb-head">
-            <span id="dsFbScore"></span>
-            <span class="muted small" id="dsFbHint"></span>
-          </div>
-          <div class="ds-chips" id="dsDiffChips"></div>
+      <!-- Mode 3: Cloze -->
+      <div id="dsClozePane" hidden>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+          <span class="muted small">Blank density:</span>
+          <select class="ds-speed" id="dsClozeLevel" aria-label="Cloze difficulty">
+            <option value="easy">Easy (20%)</option>
+            <option value="exam" selected>Exam (35%)</option>
+            <option value="hard">Hard (50%)</option>
+          </select>
+          <span class="muted small">· <kbd>Tab</kbd> next blank · <kbd>Ctrl</kbd>+<kbd>Space</kbd> replay</span>
         </div>
+        <div class="ds-cloze-box" id="dsClozeBox"></div>
+        <div class="ds-action-row">
+          <button class="btn primary small" id="dsCheckClozeBtn" type="button">Check blanks (Enter)</button>
+          <button class="btn small" id="dsRevealClozeBtn" type="button">Reveal answer</button>
+        </div>
+      </div>
 
-        <!-- Mistake tagging -->
-        <div class="ds-tags-row" id="dsErrorTags"></div>
+      <!-- Mode 4: Shadow / Read Aloud -->
+      <div id="dsShadowPane" hidden>
+        <div class="ds-shadow-box">
+          <div class="ds-shadow-words" id="dsShadowWords"></div>
+          <div class="ds-action-row" style="margin-top:0">
+            <button class="btn small" id="dsRecBtn" type="button">🎙 Record</button>
+            <button class="btn small" id="dsCompareBtn" type="button" disabled>Compare (Native → Mine)</button>
+            <label class="ds-toggle"><input type="checkbox" id="dsEchoChk" checked> Auto-record after audio</label>
+            <button class="btn success small" id="dsShadowDoneBtn" type="button">✓ Mark practiced</button>
+          </div>
+          <div class="ds-shadow-status" id="dsShadowStatus"></div>
+        </div>
+      </div>
 
-        <!-- Sentence jump strip -->
-        <div class="ds-jump-strip" id="dsJumpStrip"></div>
-      </section>
+      <!-- Feedback panel -->
+      <div class="ds-feedback" id="dsFeedback" hidden>
+        <div class="ds-fb-head">
+          <span id="dsFbScore"></span>
+          <span class="muted small" id="dsFbHint"></span>
+        </div>
+        <div class="ds-chips" id="dsDiffChips"></div>
+      </div>
 
-      <section class="card" style="margin-top:16px">
-        <h2 style="margin-top:0">Recent listening sessions</h2>
-        <div id="dsHistory"></div>
-      </section>
-    </main>
-  </div>
+      <!-- Mistake tagging -->
+      <div class="ds-tags-row" id="dsErrorTags"></div>
+
+      <!-- Sentence jump strip -->
+      <div class="ds-jump-strip" id="dsJumpStrip"></div>
+    </div>
+
+    <!-- CD-IELTS Sticky Bottom Question & Part Navigator Bar -->
+    <footer class="cd-bottombar" id="dsBottomBar" aria-label="Listening navigator">
+      <div class="cd-part-tabs" id="dsBottomParts"></div>
+      <div class="cd-qboxes" id="dsBottomQs"></div>
+      <div class="cd-nav-actions">
+        <button class="cd-flag-btn" id="dsFlagBtn" type="button" title="Flag current question for review">Flag</button>
+        <button class="cd-nav-arrow" id="dsBotPrev" type="button" aria-label="Previous">←</button>
+        <button class="cd-nav-arrow" id="dsBotNext" type="button" aria-label="Next">→</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Collapsible Recent Listening Sessions drawer -->
+  <details class="card cd-drawer" id="dsHistoryDrawer">
+    <summary>Recent listening sessions</summary>
+    <div class="cd-drawer-body">
+      <div id="dsHistory"></div>
+    </div>
+  </details>
 
 </div>
 
@@ -224,6 +249,7 @@
 </div>
 
 <script src="/static/app.js"></script>
+<script src="/static/cd-ielts.js"></script>
 <script src="/static/dictation-studio.js"></script>
 </body>
 </html>
