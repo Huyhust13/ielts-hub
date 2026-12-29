@@ -114,8 +114,29 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
   - **Bottom Question Navigator Bar** cố định đáy (tab Part/Passage/Task + ô số câu `1..10` / `1..40` hiện trạng thái đã làm / đang chọn / gắn cờ Flag / đúng / sai + nút `← / →`).
   - Các phần log/history phụ (`Recent listening sessions`, `Reading 7.0 Maintenance Log`, `Daily Writing Log & History`) thu gọn vào ngăn `<details class="cd-drawer">` bên dưới.
 - [x] **`/listening`:** thay sidebar 13 nút Cam bằng **dropdown gọn (`Cam ▾ · Test ▾ · Part ▾`)**, tự lưu & khôi phục lựa chọn gần nhất (`ielts-hub-listening-last` trong `localStorage`), chia đôi 50/50 cho chế độ `1 · Part Test (10Q)`.
-- [x] **`/reading`:** dropdown `Cam 7–19 ▾ · Test 1–4 ▾` lưu lựa chọn (`ielts-hub-reading-last`), chia đôi Text/PDF + Answer Sheet, bottom bar `Passage 1–3 / Full` + `Q1–40`.
+- [x] **`/reading`:** dropdown `Cam 7–19 ▾ · Test 1–4 ▾` lưu lựa chọn (`ielts-hub-reading-last`), chia đôi Text/PDF + Answer Sheet, bottom bar `Passage 1–3 / Full` + `Q1–40`, **chế độ CD-IELTS tương tác (Phương án 1)** trên các đề có `structured` + **khóa tra từ điển khi Timer đang chạy** (chỉ mở lại khi Pause/Reset/hết giờ) + sửa chuẩn `NOTGIVEN` & chống chấm đúp `mcq_multi`.
 - [x] **`/writing`:** chia đôi Đề bài/biểu đồ Task 1 (click phóng to) ↔ Khung viết toàn chiều cao tự lưu nháp (`localStorage` theo đề), bottom bar chuyển `Part 1 · Task 1` / `Part 2 · Task 2`.
+
+### TODO — Chuyển đổi CD-IELTS tương tác cho Reading (Cam 7–19, `gemini-3.5-flash-lite` Free Tier)
+
+> Chạy 1 lần duy nhất ra JSON cứng (lưu sau từng passage, tự bỏ qua đề đã xong nếu dừng giữa chừng). Không tốn quota AGY.
+
+- [~] **Đợt 1 (Hôm nay — Cam 15–19, `20` đề / ~114 requests):** `cam19_t1` hoàn tất mẫu, đang chạy nốt 19 đề còn lại.
+  ```bash
+  /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/.venv/bin/python /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/extract_reading_structured.py --books 19 18 17 16 15
+  ```
+- [ ] **Đợt 2 (Hôm sau — Cam 11–14, `16` đề / ~96 requests):**
+  ```bash
+  /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/.venv/bin/python /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/extract_reading_structured.py --books 14 13 12 11
+  rsync -az /home/huy/Code/04_Personal/ielts-hub/data/ielts-pack/reading/index.json huy@192.168.10.21:/home/huy/.local/share/ielts-hub/data/ielts-pack/reading/index.json
+  rsync -az /home/huy/Code/04_Personal/ielts-hub/data/ielts-pack/reading/cam1[1-4] huy@192.168.10.21:/home/huy/.local/share/ielts-hub/data/ielts-pack/reading/
+  ```
+- [ ] **Đợt 3 (Ngày tiếp theo — Cam 7–10, `16` đề / ~96 requests):**
+  ```bash
+  /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/.venv/bin/python /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/extract_reading_structured.py --books 10 9 8 7
+  rsync -az /home/huy/Code/04_Personal/ielts-hub/data/ielts-pack/reading/index.json huy@192.168.10.21:/home/huy/.local/share/ielts-hub/data/ielts-pack/reading/index.json
+  rsync -az /home/huy/Code/04_Personal/ielts-hub/data/ielts-pack/reading/cam0[7-9] /home/huy/Code/04_Personal/ielts-hub/data/ielts-pack/reading/cam10 huy@192.168.10.21:/home/huy/.local/share/ielts-hub/data/ielts-pack/reading/
+  ```
 
 ---
 

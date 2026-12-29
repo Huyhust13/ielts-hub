@@ -313,6 +313,8 @@ def rebuild_indexes():
                 "test": obj["test"],
                 "title": obj["title"],
                 "isScanned": scanned,
+                "hasText": any(p.get("hasText") for p in obj.get("passages", [])),
+                "hasStructured": any(bool(p.get("structured")) for p in obj.get("passages", [])),
                 "hasAnswerKey": bool(obj.get("hasAnswerKey")),
                 "answerCount": int(obj.get("answerCount", 0)),
                 "aiKeyCount": len(obj.get("aiKeys") or []),

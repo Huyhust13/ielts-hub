@@ -687,6 +687,7 @@ def rebuild_index(out_root: Path):
                 "title": f"Test {d['test']}",
                 "isScanned": scanned,
                 "hasText": any(p.get("hasText") for p in d.get("passages", [])),
+                "hasStructured": any(bool(p.get("structured")) for p in d.get("passages", [])),
                 "hasAnswerKey": bool(d.get("hasAnswerKey")),
                 "answerCount": d.get("answerCount", 0),
                 "aiKeyCount": len(d.get("aiKeys") or []),

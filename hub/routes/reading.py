@@ -79,6 +79,7 @@ def get_test(test_id):
             "hasText": bool(p.get("hasText")),
             "passageText": p.get("passageText", ""),
             "questionsText": p.get("questionsText", ""),
+            "structured": p.get("structured"),
             "pages": [f"/api/reading/page/{book_dir}/{fn}" for fn in p.get("pages", [])],
         })
     key_img = test.get("keyImage", "")

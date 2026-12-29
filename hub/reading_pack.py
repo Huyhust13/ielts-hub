@@ -20,6 +20,7 @@ TF_SHORTHAND = {
     "t": "true",
     "f": "false",
     "ng": "not given",
+    "notgiven": "not given",
     "y": "yes",
     "n": "no",
 }
@@ -108,19 +109,42 @@ def grade_answers(official_answers, user_answers, q_start=1, q_end=40, ai_keys=N
     items = []
     correct = 0
     total_graded = 0
+    # Track already-credited single-letter picks for consecutive paired "X / Y" questions
+    # so selecting "B" twice cannot score 2/2.
+    prev_pair_exp = None
+    prev_pair_used = set()
 
     for q in range(int(q_start), int(q_end) + 1):
         qs = str(q)
         exp = official.get(qs)
         usr = str(submitted.get(qs) or "").strip()
         if exp is None or not str(exp).strip():
+            prev_pair_exp = None
+            prev_pair_used = set()
             items.append({"q": q, "user": usr, "expected": "", "ok": None, "aiChecked": False})
             continue
         total_graded += 1
         u_norm = _norm(usr)
         u_nocomma = u_norm.replace(",", "")
         variants = _expand_variants(exp)
-        ok = bool(u_norm and (u_norm in variants or u_nocomma in variants))
+        is_pair_letters = bool(re.fullmatch(r"[A-J]\s*/\s*[A-J]", str(exp).strip(), re.IGNORECASE))
+        nxt_exp = str(official.get(str(q + 1)) or "").strip()
+        prev_exp = str(official.get(str(q - 1)) or "").strip()
+        in_pair_group = is_pair_letters and (
+            _norm(exp) == _norm(nxt_exp) or _norm(exp) == _norm(prev_exp)
+        )
+        if in_pair_group:
+            pair_key = _norm(exp)
+            if pair_key != prev_pair_exp:
+                prev_pair_exp = pair_key
+                prev_pair_used = set()
+            ok = bool(u_norm and u_norm in variants and u_norm not in prev_pair_used)
+            if ok:
+                prev_pair_used.add(u_norm)
+        else:
+            prev_pair_exp = None
+            prev_pair_used = set()
+            ok = bool(u_norm and (u_norm in variants or u_nocomma in variants))
         if ok:
             correct += 1
         items.append({"q": q, "user": usr, "expected": str(exp), "ok": ok, "aiChecked": qs in ai_set})

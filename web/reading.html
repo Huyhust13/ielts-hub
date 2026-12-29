@@ -36,10 +36,11 @@
 
     <div class="cd-top-right">
       <div class="cd-top-seg" role="group" aria-label="Passage view mode">
-        <button class="cd-seg-btn" id="rdViewText" type="button">Text</button>
-        <button class="cd-seg-btn" id="rdViewPdf" type="button">PDF</button>
+        <button class="cd-seg-btn" id="rdViewText" type="button">CD-IELTS</button>
+        <button class="cd-seg-btn" id="rdViewPdf" type="button">PDF gốc</button>
       </div>
       <button class="cd-top-btn" id="rdHlBtn" type="button" hidden>Highlight</button>
+      <button class="cd-top-btn" id="rdClearHlBtn" type="button" hidden title="Clear all yellow highlights">Clear HL</button>
       <select class="cd-select" id="rdZoomSel" aria-label="PDF zoom" hidden>
         <option value="85">85%</option>
         <option value="100" selected>100%</option>
@@ -75,14 +76,17 @@
       <div class="cd-divider" id="rdDivider" role="separator" aria-orientation="vertical" title="Drag to resize panes (double-click to reset)"></div>
 
       <div class="cd-pane cd-pane-right" id="rdRightPane">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap">
-          <h3 style="margin:0;font-size:0.98rem">Questions &amp; Answer Sheet</h3>
-          <span class="muted small mono" id="rdKeyMeta"></span>
+        <div id="rdInteractivePane" class="rd-interactive" hidden></div>
+        <div id="rdLegacySheetPane">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap">
+            <h3 style="margin:0;font-size:0.98rem">Questions &amp; Answer Sheet</h3>
+            <span class="muted small mono" id="rdKeyMeta"></span>
+          </div>
+          <div class="rd-questions-text" id="rdQuestionsText" hidden></div>
+          <div class="rd-quick-chips" id="rdQuickChips"></div>
+          <div class="rd-ans-grid" id="rdAnsGrid"></div>
         </div>
-        <div class="rd-questions-text" id="rdQuestionsText" hidden></div>
-        <div class="rd-quick-chips" id="rdQuickChips"></div>
-        <div class="rd-ans-grid" id="rdAnsGrid"></div>
-        <div class="rd-nav-bar" style="margin-bottom:6px">
+        <div class="rd-nav-bar" style="margin-top:12px;margin-bottom:6px;padding-top:10px;border-top:1px solid var(--line)">
           <button class="btn primary small" id="rdGradeBtn" type="button">Submit &amp; Auto-Grade</button>
           <button class="btn small" id="rdShowKeyBtn" type="button" hidden>Show official key</button>
           <label class="muted small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">

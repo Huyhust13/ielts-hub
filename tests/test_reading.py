@@ -174,3 +174,41 @@ def test_cd_ielts_static_and_studio_pages(tmp_path):
     assert wp.status_code == 200
     whtml = wp.get_data(as_text=True)
     assert "cd-ielts.css" in whtml and 'id="wrSplit"' in whtml and 'id="psWritingBottomBar"' in whtml
+
+
+def test_notgiven_and_paired_mcq_multi_grading():
+    official = {
+        "1": "NOTGIVEN",
+        "2": "NOT GIVEN",
+        "20": "B / D",
+        "21": "B / D",
+    }
+    # Both right (distinct letters) -> 4/4
+    res_ok = reading_pack.grade_answers(official, {"1": "NOT GIVEN", "2": "ng", "20": "D", "21": "B"}, 1, 21)
+    by_q = {it["q"]: it["ok"] for it in res_ok["items"]}
+    assert by_q[1] is True and by_q[2] is True and by_q[20] is True and by_q[21] is True
+    # Duplicate single letter "B" twice -> only 1/2 credit on pair
+    res_dup = reading_pack.grade_answers(official, {"1": "NOT GIVEN", "2": "NOTGIVEN", "20": "B", "21": "B"}, 1, 21)
+    dup_q = {it["q"]: it["ok"] for it in res_dup["items"]}
+    assert dup_q[20] is True and dup_q[21] is False
+
+
+def test_structured_field_exposed_in_api(tmp_path):
+    app = _app_with_reading(tmp_path)
+    tpath = tmp_path / "pack" / "reading" / "cam18" / "t1.json"
+    obj = json.loads(tpath.read_text(encoding="utf-8"))
+    obj["passages"][0]["structured"] = {
+        "title": "Urban farming",
+        "subtitle": "",
+        "paragraphs": [{"label": "A", "text": "Sample paragraph."}],
+        "questionGroups": [{"qStart": 1, "qEnd": 1, "type": "tfng", "heading": "Q1", "instructions": "", "items": [{"q": 1, "text": "Stmt"}]}],
+    }
+    tpath.write_text(json.dumps(obj), encoding="utf-8")
+
+    conn = db.connect(app.config["DATABASE"])
+    users.create_user(conn, "huy", "Huy", "password123", "Asia/Ho_Chi_Minh")
+    conn.close()
+    c = app.test_client()
+    login(c, "huy")
+    data = c.get("/api/reading/tests/cam18_t1").get_json()
+    assert data["passages"][0]["structured"]["title"] == "Urban farming"

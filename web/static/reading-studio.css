@@ -272,3 +272,409 @@
 .rd-pop-word { font-size: 1.05rem; font-weight: 700; }
 .rd-pop-ipa { font-size: 0.8rem; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
 .rd-pop-def { font-size: 0.84rem; line-height: 1.45; margin: 6px 0 10px; }
+
+/* ---- Authentic CD-IELTS Interactive Reading Mode ---- */
+#rdPassagePane.is-timed .rd-word { cursor: text; }
+#rdPassagePane.is-timed .rd-word:hover { background: transparent; }
+.rd-hl { cursor: pointer; }
+.rd-hl:hover { filter: brightness(0.92); }
+
+.rd-art-head {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.rd-art-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.rd-art-title {
+  margin: 0;
+  font-size: 1.38em;
+  font-weight: 800;
+  line-height: 1.28;
+  color: var(--text);
+}
+.rd-art-sub {
+  margin: 6px 0 0;
+  font-size: 0.96em;
+  font-style: italic;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.rd-art-para {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 14px;
+  line-height: 1.75;
+  align-items: flex-start;
+}
+.rd-art-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  font-size: 0.88em;
+  min-width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rd-art-text { flex: 1; min-width: 0; }
+
+/* Right pane interactive question groups */
+.rd-interactive {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.rd-interactive[hidden] { display: none; }
+.rd-qgroup {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--bg);
+}
+.rd-qgroup-head {
+  font-size: 1.02em;
+  font-weight: 800;
+  color: var(--text);
+  margin: 0 0 6px;
+}
+.rd-qgroup-instr {
+  font-size: 0.88em;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+.rd-qgroup-prompt {
+  font-size: 0.94em;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 10px;
+  line-height: 1.48;
+}
+
+.rd-qnum-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #132033;
+  color: #fff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+:root[data-theme="dark"] .rd-qnum-badge { background: #3b82f6; }
+
+/* Item cards (TFNG / YNNG / MCQ / Matching) */
+.rd-iq-item {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.rd-iq-item:last-child { margin-bottom: 0; }
+.rd-iq-item.active-q {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.rd-iq-item.ok {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 8%, var(--surface));
+}
+.rd-iq-item.miss {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+.rd-iq-stem {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 0.94em;
+  line-height: 1.5;
+  color: var(--text);
+}
+.rd-iq-stem-txt { flex: 1; min-width: 0; }
+
+/* Radio pills for TRUE/FALSE/NOT GIVEN and YES/NO/NOT GIVEN */
+.rd-tf-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-left: 35px;
+}
+.rd-tf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  letter-spacing: 0.02em;
+}
+.rd-tf-btn:hover { border-color: var(--accent); }
+.rd-tf-btn::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+  border: 2px solid var(--muted);
+  display: inline-block;
+  box-sizing: border-box;
+}
+.rd-tf-btn.selected {
+  border-color: #132033;
+  background: #132033;
+  color: #fff;
+}
+.rd-tf-btn.selected::before {
+  border-color: #fff;
+  background: #fff;
+  box-shadow: inset 0 0 0 2.5px #132033;
+}
+:root[data-theme="dark"] .rd-tf-btn.selected {
+  border-color: #3b82f6;
+  background: #2563eb;
+  color: #fff;
+}
+:root[data-theme="dark"] .rd-tf-btn.selected::before {
+  box-shadow: inset 0 0 0 2.5px #2563eb;
+}
+
+/* MCQ single/multi option cards */
+.rd-mcq-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-left: 35px;
+}
+.rd-mcq-opts.no-indent { padding-left: 0; }
+.rd-mcq-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  text-align: left;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 0.9em;
+  line-height: 1.45;
+  cursor: pointer;
+  font-family: inherit;
+  width: 100%;
+}
+.rd-mcq-opt:hover { border-color: var(--accent); }
+.rd-mcq-opt.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  font-weight: 600;
+}
+.rd-mcq-key {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  font-size: 0.78rem;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rd-mcq-opt.selected .rd-mcq-key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Authentic CD-IELTS bordered Notes / Summary box */
+.rd-cd-box {
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: var(--surface);
+  font-size: 0.95em;
+  line-height: 2.05;
+  color: var(--text);
+}
+.rd-cd-box-title {
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.05em;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.rd-cd-line {
+  margin: 0 0 6px;
+}
+.rd-cd-line.is-bullet {
+  padding-left: 16px;
+  position: relative;
+}
+.rd-cd-line.is-bullet::before {
+  content: "•";
+  position: absolute;
+  left: 2px;
+  font-weight: 800;
+}
+.rd-blank-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 3px;
+  vertical-align: middle;
+  padding: 1px 4px 1px 2px;
+  border-radius: 6px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+}
+.rd-blank-wrap.active-q {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.rd-blank-wrap.ok {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+.rd-blank-wrap.miss {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+.rd-blank-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: #132033;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+}
+:root[data-theme="dark"] .rd-blank-num { background: #3b82f6; }
+.rd-inline-inp {
+  width: 120px;
+  max-width: 44vw;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 2px 4px;
+  outline: none;
+}
+.rd-inline-sel,
+.rd-match-sel {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 2px 4px;
+  outline: none;
+  cursor: pointer;
+  max-width: 210px;
+}
+.rd-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-left: 35px;
+}
+.rd-match-sel-wrap {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  padding: 2px 6px;
+}
+
+/* Word bank box (for summary_wordbank & matching with descriptions) */
+.rd-wordbank {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 5px 14px;
+  font-size: 0.86em;
+}
+.rd-wb-item {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.rd-wb-key {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  color: var(--accent);
+  min-width: 18px;
+}
+
+/* Inline grading correction feedback */
+.rd-inline-fb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.rd-inline-fb.ok { color: var(--success); }
+.rd-inline-fb.miss { color: var(--danger); }
+.rd-item-fb {
+  margin-top: 6px;
+  padding-left: 35px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rd-item-fb.ok { color: var(--success); }
+.rd-item-fb.miss { color: var(--danger); }
