@@ -121,10 +121,7 @@ Mục tiêu: luyện nói theo chiến lược **Simple & Fluent Band 6.0–6.5*
 
 > Chạy 1 lần duy nhất ra JSON cứng (lưu sau từng passage, tự bỏ qua đề đã xong nếu dừng giữa chừng). Không tốn quota AGY.
 
-- [~] **Đợt 1 (Hôm nay — Cam 15–19, `20` đề / ~114 requests):** `cam19_t1` hoàn tất mẫu, đang chạy nốt 19 đề còn lại.
-  ```bash
-  /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/.venv/bin/python /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/extract_reading_structured.py --books 19 18 17 16 15
-  ```
+- [x] **Đợt 1 (Hôm nay — Cam 15–19, `20/20` đề / `60/60` passages):** Đã hoàn tất 100% và đồng bộ lên Raspberry Pi (dùng pipeline hybrid Gemini Vision + Native/RapidOCR + Groq, 0 quota AGY).
 - [ ] **Đợt 2 (Hôm sau — Cam 11–14, `16` đề / ~96 requests):**
   ```bash
   /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/.venv/bin/python /home/huy/Code/04_Personal/ielts-hub/tools/cam_importer/extract_reading_structured.py --books 14 13 12 11
