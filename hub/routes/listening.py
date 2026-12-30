@@ -32,6 +32,7 @@ def catalog():
         "totalPracticeSegments": cat.get("totalPracticeSegments", 0),
         "books": cat.get("books", []),
         "progress": progress_map,
+        "partTestMap": pack.get_part_test_map(get_db(), g.user["id"]),
         "resumeTrack": resume,
         "partTestTracks": lpack.available_part_tracks(current_app.config["IELTS_PACK_DIR"]),
     })

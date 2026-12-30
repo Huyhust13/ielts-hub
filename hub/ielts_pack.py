@@ -205,6 +205,36 @@ def save_progress(conn, user_id, track_id, data):
     return get_progress(conn, user_id, track_id)
 
 
+def get_part_test_map(conn, user_id):
+    """Aggregate completed Part Test (10Q) sessions per track_id for status badges.
+
+    Ignores bogus 1-segment rows accidentally created by manual `Log session` clicks.
+    """
+    rows = conn.execute(
+        "SELECT track_id, date, accuracy, notes, logged_at FROM dictation_sessions"
+        " WHERE user_id = ? AND mode = 'part_test' AND segments_done >= 5"
+        " ORDER BY logged_at DESC, id DESC",
+        (user_id,),
+    ).fetchall()
+    out = {}
+    for r in rows:
+        tid = r["track_id"]
+        acc = round(float(r["accuracy"] or 0), 1)
+        if tid not in out:
+            out[tid] = {
+                "attempts": 1,
+                "latestAccuracy": acc,
+                "bestAccuracy": acc,
+                "latestNote": r["notes"] or "",
+                "lastDate": r["date"],
+            }
+        else:
+            out[tid]["attempts"] += 1
+            if acc > out[tid]["bestAccuracy"]:
+                out[tid]["bestAccuracy"] = acc
+    return out
+
+
 # ---- Per-user dictation sessions -----------------------------------------------
 
 def list_sessions(conn, user_id, limit=50):

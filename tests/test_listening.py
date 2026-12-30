@@ -213,3 +213,16 @@ def test_part_test_before_dictation(tmp_path):
     sess = conn.execute("SELECT mode, accuracy FROM dictation_sessions WHERE user_id = ?", (uid,)).fetchall()
     conn.close()
     assert len(sess) == 1 and sess[0]["mode"] == "part_test" and sess[0]["accuracy"] == 80.0
+
+    # Bogus 1-segment row should be ignored by partTestMap
+    c.post("/api/listening/sessions", json={
+        "date": "2026-12-29", "loggedAt": "2026-12-29T10:00:00Z",
+        "trackId": "cam19_t1_p1", "title": "dup", "mode": "part_test",
+        "segmentsDone": 1, "accuracy": 0.0,
+    })
+    cat2 = c.get("/api/listening/catalog").get_json()
+    ptm = cat2["partTestMap"]["cam19_t1_p1"]
+    assert ptm["attempts"] == 1
+    assert ptm["latestAccuracy"] == 80.0
+    assert ptm["bestAccuracy"] == 80.0
+    assert ptm["latestNote"] == "Part 1: 8/10"

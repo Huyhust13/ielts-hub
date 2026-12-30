@@ -89,6 +89,7 @@
     popMeaning: "",
     // Part Test (Step 1 before Dictation)
     partTestSet: {},
+    partTestMap: {},
     ptAnswers: {},
     ptResult: null,
     ptLastMissed: [],
@@ -634,8 +635,63 @@
     renderTrackStats();
   }
 
+  function partStatus(p, progressMap, ptMap) {
+    if (!p || p.missing) return "none";
+    var pt = ptMap && ptMap[p.id];
+    var pr = progressMap && progressMap[p.id];
+    var segTot = p.practiceSegmentCount || p.segmentCount || 0;
+    var dictDone = pr ? pr.completedCount : 0;
+    if (pt || (segTot > 0 && dictDone >= segTot)) return "done";
+    if (dictDone > 0) return "wip";
+    return "none";
+  }
+
+  function groupStatus(parts, progressMap, ptMap) {
+    var avail = 0, doneCnt = 0, wipCnt = 0;
+    (parts || []).forEach(function (p) {
+      if (p.missing) return;
+      avail++;
+      var st = partStatus(p, progressMap, ptMap);
+      if (st === "done") doneCnt++;
+      else if (st === "wip") wipCnt++;
+    });
+    var s = "none";
+    if (avail > 0 && doneCnt === avail) s = "done";
+    else if (doneCnt > 0 || wipCnt > 0) s = "wip";
+    return { state: s, done: doneCnt, total: avail };
+  }
+
+  function statusDot(st) {
+    if (st === "done") return "🟢 ";
+    if (st === "wip") return "🟡 ";
+    return "⚪ ";
+  }
+
+  function applySelectStatus(sel, st) {
+    if (!sel) return;
+    sel.classList.remove("st-wip", "st-done");
+    if (st === "done") sel.classList.add("st-done");
+    else if (st === "wip") sel.classList.add("st-wip");
+  }
+
+  function formatPtScore(pt) {
+    if (!pt) return "";
+    var note = String(pt.latestNote || "");
+    var m = note.match(/(\d+\s*\/\s*\d+)/);
+    if (m) return m[1].replace(/\s+/g, "");
+    return Math.round(pt.latestAccuracy || 0) + "%";
+  }
+
   function logSession() {
     if (!state.track) return;
+    if (state.mode === "part_test") {
+      if (state.ptResult) {
+        toast("Part Test này đã được tự động lưu khi chấm điểm rồi!");
+      } else {
+        toast("Bấm 'Check Part Answers' để chấm — hệ thống sẽ tự lưu kết quả Part Test!", 3500);
+      }
+      return;
+    }
     var doneCount = Math.max(1, state.sessionDone || Object.keys(state.completed).length || 1);
     var acc = state.sessionScores.length
       ? Math.round((state.sessionScores.reduce(function (a, b) { return a + b; }, 0) / state.sessionScores.length) * 10) / 10
@@ -698,25 +754,26 @@
       state.activeBook = books[books.length - 1].book;
     }
     var progressMap = (state.catalog && state.catalog.progress) || {};
+    var ptMap = state.partTestMap || {};
 
     // Books dropdown (newest first: Cam 19 .. Cam 7)
+    var activeBookSt = "none";
     books.slice().sort(function (a, b) { return b.book - a.book; }).forEach(function (b) {
       var opt = document.createElement("option");
       opt.value = String(b.book);
-      var totalP = 0, availP = 0, doneP = 0;
+      var allParts = [];
       (b.tests || []).forEach(function (t) {
-        (t.parts || []).forEach(function (p) {
-          totalP++;
-          if (!p.missing) availP++;
-          var pr = progressMap[p.id];
-          var segTot = p.practiceSegmentCount || p.segmentCount || 0;
-          if (pr && segTot && pr.completedCount >= segTot) doneP++;
-        });
+        (t.parts || []).forEach(function (p) { allParts.push(p); });
       });
-      opt.textContent = "Cam " + b.book + (doneP ? " (" + doneP + "/" + availP + " done)" : " (" + availP + "p)");
-      if (b.book === state.activeBook) opt.selected = true;
+      var gs = groupStatus(allParts, progressMap, ptMap);
+      opt.textContent = statusDot(gs.state) + "Cam " + b.book + " (" + gs.done + "/" + gs.total + ")";
+      if (b.book === state.activeBook) {
+        opt.selected = true;
+        activeBookSt = gs.state;
+      }
       bookSel.appendChild(opt);
     });
+    applySelectStatus(bookSel, activeBookSt);
 
     var bookObj = books.find(function (b) { return b.book === state.activeBook; });
     var tests = (bookObj && bookObj.tests) || [];
@@ -726,34 +783,56 @@
       state.activeTest = tests[0].test;
     }
 
+    var activeTestSt = "none";
     tests.forEach(function (t) {
       var opt = document.createElement("option");
       opt.value = String(t.test);
+      var gs = groupStatus(t.parts || [], progressMap, ptMap);
       var ptCount = (t.parts || []).filter(function (p) { return !p.missing && state.partTestSet[p.id]; }).length;
-      opt.textContent = t.title + (ptCount === 4 ? " · 40Q" : (ptCount ? " · " + (ptCount * 10) + "Q" : ""));
-      if (t.test === state.activeTest) opt.selected = true;
+      var qLbl = ptCount === 4 ? " · 40Q" : (ptCount ? " · " + (ptCount * 10) + "Q" : "");
+      opt.textContent = statusDot(gs.state) + t.title + " (" + gs.done + "/" + gs.total + ")" + qLbl;
+      if (t.test === state.activeTest) {
+        opt.selected = true;
+        activeTestSt = gs.state;
+      }
       testSel.appendChild(opt);
     });
+    applySelectStatus(testSel, activeTestSt);
 
     var testObj = tests.find(function (t) { return t.test === state.activeTest; }) || tests[0];
+    var activePartSt = "none";
     if (testObj) {
       (testObj.parts || []).forEach(function (p) {
         var opt = document.createElement("option");
         opt.value = p.id;
         opt.disabled = !!p.missing;
+        var st = partStatus(p, progressMap, ptMap);
         var tags = [];
         if (!p.missing && state.partTestSet[p.id]) tags.push("10Q");
         if (!p.missing && p.aiAudio) tags.push("AI");
         var pr = progressMap[p.id];
+        var pt = ptMap[p.id];
         var segTot = p.practiceSegmentCount || p.segmentCount || 0;
         var pct = (pr && segTot) ? Math.min(100, Math.round((pr.completedCount / segTot) * 100)) : 0;
-        var suffix = p.missing ? " · missing" : (pct ? " · " + pct + "%" : (p.duration ? " · " + fmtTime(p.duration) : ""));
-        opt.textContent = "Part " + p.part + (tags.length ? " [" + tags.join("·") + "]" : "") +
+        var suffix = "";
+        if (p.missing) suffix = " · missing";
+        else {
+          var sParts = [];
+          if (pt) sParts.push("✓ " + formatPtScore(pt));
+          if (pct) sParts.push("Dict " + pct + "%");
+          else if (!pt && p.duration) sParts.push(fmtTime(p.duration));
+          if (sParts.length) suffix = " · " + sParts.join(" · ");
+        }
+        opt.textContent = statusDot(st) + "Part " + p.part + (tags.length ? " [" + tags.join("·") + "]" : "") +
           (p.topic ? " — " + p.topic : "") + suffix;
-        if (state.track && state.track.id === p.id) opt.selected = true;
+        if (state.track && state.track.id === p.id) {
+          opt.selected = true;
+          activePartSt = st;
+        }
         partSel.appendChild(opt);
       });
     }
+    applySelectStatus(partSel, activePartSt);
     renderBottomNav();
   }
 
@@ -772,12 +851,23 @@
     var testObj = bookObj && (bookObj.tests || []).find(function (t) { return t.test === state.activeTest; });
 
     if (testObj) {
+      var progressMap = (state.catalog && state.catalog.progress) || {};
+      var ptMap = state.partTestMap || {};
       (testObj.parts || []).forEach(function (p) {
+        var st = partStatus(p, progressMap, ptMap);
+        var pt = ptMap[p.id];
         var btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "cd-part-tab" + (state.track && state.track.id === p.id ? " active" : "");
+        btn.className = "cd-part-tab" +
+          (state.track && state.track.id === p.id ? " active" : "") +
+          (st === "done" ? " st-done" : (st === "wip" ? " st-wip" : ""));
         btn.disabled = !!p.missing;
-        btn.textContent = "Part " + p.part + (state.partTestSet[p.id] ? " (10Q)" : "");
+        var label = "Part " + p.part;
+        if (pt) label += " ✓ " + formatPtScore(pt);
+        else if (st === "done") label += " ✓";
+        else if (st === "wip") label += " ·";
+        else if (state.partTestSet[p.id]) label += " (10Q)";
+        btn.textContent = label;
         btn.addEventListener("click", function () {
           loadTrack(p.id, state.mode);
         });
@@ -1136,9 +1226,18 @@
     }).then(function (res) {
       state.ptResult = res;
       clearPtDraft(state.track.id);
+      var prevPt = (state.partTestMap && state.partTestMap[state.track.id]) || null;
+      state.partTestMap[state.track.id] = {
+        attempts: prevPt ? (prevPt.attempts + 1) : 1,
+        latestAccuracy: res.accuracy,
+        bestAccuracy: prevPt ? Math.max(prevPt.bestAccuracy || 0, res.accuracy) : res.accuracy,
+        latestNote: "Part " + res.part + ": " + res.correct + "/" + res.total,
+        lastDate: Hub.todayISO()
+      };
       renderPartTestResult();
+      renderLibrary();
       loadSessions();
-      toast("Part " + res.part + ": " + res.correct + "/" + res.total + " — ready to dictate!", 3500);
+      toast("Part " + res.part + ": " + res.correct + "/" + res.total + " — đã lưu & đánh dấu hoàn thành!", 3500);
     }).catch(function (e) {
       toast(e.message, 4000);
     }).then(function () {
@@ -1446,7 +1545,9 @@
       a.src = data.audioUrl;
       a.load();
       $("dsStageTitle").textContent = data.title;
-      $("dsStageSub").textContent = (data.topic ? data.topic + " · " : "") +
+      var ptDone = state.partTestMap && state.partTestMap[data.id];
+      $("dsStageSub").textContent = (ptDone ? ("Part Test: ✓ " + formatPtScore(ptDone) + " · ") : "") +
+        (data.topic ? data.topic + " · " : "") +
         fmtTime(data.duration) + " · " + data.practiceSegmentCount + " practice sentences" +
         (data.aiAudio ? " · AI-voiced from official script" : "");
       saveLastSelection();
@@ -1462,6 +1563,7 @@
     return api("GET", "/api/listening/catalog").then(function (cat) {
       state.catalog = cat;
       state.partTestSet = {};
+      state.partTestMap = cat.partTestMap || {};
       (cat.partTestTracks || []).forEach(function (tid) { state.partTestSet[tid] = true; });
       renderResume();
       renderLibrary();
@@ -1504,7 +1606,13 @@
   function loadSessions() {
     return api("GET", "/api/listening/sessions").then(function (rows) {
       var host = $("dsHistory");
+      var metaEl = $("dsHistoryMeta");
       host.innerHTML = "";
+      if (metaEl) {
+        metaEl.textContent = rows.length
+          ? (rows.length + " logged · latest: " + (rows[0].title || rows[0].trackId) + " (" + rows[0].accuracy + "%)")
+          : "0 logged";
+      }
       if (!rows.length) {
         var p = document.createElement("p");
         p.className = "muted small";
